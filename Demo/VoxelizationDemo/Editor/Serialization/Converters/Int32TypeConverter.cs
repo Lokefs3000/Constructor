@@ -7,14 +7,19 @@ namespace VoxelizationDemo.Editor.Serialization.Converters
 {
     internal sealed class Int32TypeConverter : TypeConverter<int>
     {
-        public override void DeserializeToProperty(ref Utf8JsonReader reader, ValueSource valueSource, object boxed)
+        public override void Deserialize(ref Utf8JsonReader reader, out int value)
         {
-            valueSource.Set(boxed, reader.GetInt32());
+            value = reader.GetInt32();
         }
 
-        public override void SerializeToWriter(Utf8JsonWriter writer, ValueSource valueSource, object boxed)
+        public override void Deserialize(JsonElement element, out int value)
         {
-            writer.WriteNumberValue(valueSource.Get<int>(boxed));
+            value = element.GetInt32();
+        }
+
+        public override void SerializeToWriter(Utf8JsonWriter writer, in int value)
+        {
+            writer.WriteNumberValue(value);
         }
     }
 }

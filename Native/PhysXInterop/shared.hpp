@@ -8,11 +8,7 @@
 #define INTEROP_API __declspec(dllimport)
 #endif
 
-#define BRIDGE_METHOD_FUNC(name, ret, ...) \
-	INTEROP_API ret ACTIVE_CLASS##_##name(__VA_ARGS__) \
-	{
-
-#define BRIDGE_METHOD_END }
+#define STATIC
 
 #define GET(name, val) static_cast<name##*>(val)
 #define CHANGE(name, val) reinterpret_cast<name##&>(val)

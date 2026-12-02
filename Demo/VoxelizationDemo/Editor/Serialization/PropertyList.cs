@@ -9,13 +9,17 @@ namespace VoxelizationDemo.Editor.Serialization
 {
     internal readonly record struct PropertyList
     {
+        private readonly bool _isSerializable;
+
         private readonly PropertyProvider _provider;
         private readonly FrozenDictionary<Utf8TableKey, ValueSource> _sources;
 
         private readonly FrozenDictionary<Utf8TableKey, ValueSource>.AlternateLookup<ReadOnlySpan<byte>> _lookup;
 
-        internal PropertyList(PropertyProvider provider, FrozenDictionary<Utf8TableKey, ValueSource> sources)
+        internal PropertyList(bool isSerializable, PropertyProvider provider, FrozenDictionary<Utf8TableKey, ValueSource> sources)
         {
+            _isSerializable = isSerializable;
+
             _provider = provider;
             _sources = sources;
 
@@ -26,6 +30,8 @@ namespace VoxelizationDemo.Editor.Serialization
         {
             return _sources.TryGetValue(new Utf8TableKey([.. name]), out source); //_lookup.TryGetValue(name, out source);
         }
+
+        public bool IsSerializable => _isSerializable;
 
         public IEnumerable<KeyValuePair<Utf8TableKey, ValueSource>> GetSourceEnumerator() => _sources;
     }

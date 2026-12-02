@@ -2,189 +2,117 @@
 using System.Runtime.InteropServices;
 using CommunityToolkit.Diagnostics;
 using CommunityToolkit.HighPerformance;
+using Gma.DataStructures.StringSearch;
 using Primary.Assets.Types;
 using Primary.Collections;
 using Primary.Common;
 using Primary.Rendering.Assets;
+using Quickenshtein;
+using TerraFX.Interop.Windows;
 
 namespace PrimaryEditor.Search.Database
 {
     public sealed class StringMatcher
     {
-        private readonly Dictionary<StringMatchKey, int> _strings;
-        private readonly Dictionary<TriagramIndex, HashSet<StringMatchKey>> _index;
-
-        private readonly Dictionary<StringMatchKey, int> _dictToSearchWith;
+        private readonly Dictionary<string, StringValue> _strings;
+        private readonly PatriciaSuffixTrie<string> _index;
 
         internal StringMatcher()
         {
-            _strings = new Dictionary<StringMatchKey, int>();
-            _index = new Dictionary<TriagramIndex, HashSet<StringMatchKey>>();
-
-            _dictToSearchWith = new Dictionary<StringMatchKey, int>();
+            _strings = new Dictionary<string, StringValue>();
+            _index = new PatriciaSuffixTrie<string>(3);
         }
 
         public void AddString(StringMatchKey str)
         {
-            ref int duplicateCount = ref CollectionsMarshal.GetValueRefOrAddDefault(_strings, str, out bool exists);
+            string strId = $"{str.Value}-{str.Id.FileId}-{str.Id.LocalId}";
+
+            ref StringValue value = ref CollectionsMarshal.GetValueRefOrAddDefault(_strings, strId, out bool exists);
             if (exists)
             {
-                ++duplicateCount;
+                ++value.DuplicateCount;
                 return;
             }
 
-            duplicateCount = 1;
-
-            for (int i = -2; i < str.Value.Length + 2; ++i)
-            {
-                TriagramIndex index = TriagramIndex.CreateAt(str.Value.AsSpan(), i);
-                ref HashSet<StringMatchKey>? set = ref CollectionsMarshal.GetValueRefOrAddDefault(_index, index, out exists);
-
-                if (!exists || set == null)
-                {
-                    set = [str];
-                }
-                else
-                {
-                    set.Add(str);
-                }
-            }
+            value = new StringValue(str, 1);
+            _index.Add(str.Value.ToLower(), strId);
         }
 
         public void RemoveString(StringMatchKey str)
         {
-            ref int duplicateCount = ref CollectionsMarshal.GetValueRefOrNullRef(_strings, str);
-            if (!Unsafe.IsNullRef(in duplicateCount))
+            string strId = $"{str.Value}-{str.Id}";
+
+            ref StringValue value = ref CollectionsMarshal.GetValueRefOrNullRef(_strings, strId);
+            if (!Unsafe.IsNullRef(in value))
             {
-                if (--duplicateCount == 0)
+                if (--value.DuplicateCount == 0)
                 {
-                    _strings.Remove(str);
-
-                    for (int i = -2; i < str.Value.Length + 2; ++i)
-                    {
-                        TriagramIndex index = TriagramIndex.CreateAt(str.Value.AsSpan(), i);
-                        ref HashSet<StringMatchKey> set = ref CollectionsMarshal.GetValueRefOrNullRef(_index, index);
-
-                        if (!Unsafe.IsNullRef(in set))
-                        {
-                            if (set.Remove(str) && set.Count == 0)
-                            {
-                                _index.Remove(index);
-                            }
-                        }
-                    }
+                    _strings.Remove(str.Value.ToLower());
                 }
             }
         }
 
         public void QueryForAllStrings(ref RentedList<StringMatchKey> outputList)
         {
-            foreach (var (value, _) in _strings)
+            foreach (var (_, value) in _strings)
             {
-                outputList.Add(value);
+                outputList.Add(value.Key);
             }
         }
 
-        public void SearchForString(string str, ref RentedList<StringMatchKey> valuesThatMatch, int maxResults = int.MaxValue)
+        public void SearchForString(string queryTerm, ref RentedList<StringMatchKey> valuesThatMatch, int maxResults = int.MaxValue)
         {
             Guard.IsGreaterThan(maxResults, 0);
 
-            int maxCollisionCount = 0;
-            int totalCollisions = 0;
-            int numWithMultipleCollisions = 0;
+            int averageDistanceDiv = 0;
+            bool hasExactMatch = false;
 
-            using RentedList<(int Count, StringMatchKey Value)> collisionCounts = new RentedList<(int Count, StringMatchKey Value)>();
-            for (int i = str.Length; i >= -2; i--)
+            using RentedList<(int Score, StringMatchKey Value)> collisionCounts = new RentedList<(int Score, StringMatchKey Value)>();
+            foreach (string strId in _index.Retrieve(queryTerm))
             {
-                TriagramIndex triagram = TriagramIndex.CreateAt(str.AsSpan(), i);
-                if (_index.TryGetValue(triagram, out HashSet<StringMatchKey>? matches))
+                ref StringValue value = ref CollectionsMarshal.GetValueRefOrNullRef(_strings, strId);
+                if (!Unsafe.IsNullRef(in value))
                 {
-                    foreach (StringMatchKey match in matches)
+                    int score = Levenshtein.GetDistance(queryTerm, value.Key.Value, CalculationOptions.Default);
+                    if (score == 0)
                     {
-                        ref int index = ref CollectionsMarshal.GetValueRefOrAddDefault(_dictToSearchWith, match, out bool exists);
-                        if (!exists)
-                        {
-                            index = collisionCounts.Count;
-                            collisionCounts.Add((1, match));
+                        hasExactMatch = true;
+                        valuesThatMatch.Add(value.Key);
 
-                            maxCollisionCount = Math.Max(maxCollisionCount, 1);
-                        }
-                        else
-                        {
-                            ref (int Count, StringMatchKey Value) tuple = ref collisionCounts[index];
-
-                            if (tuple.Count == 1)
-                                ++numWithMultipleCollisions;
-
-                            ++tuple.Count;
-                            ++totalCollisions;
-
-                            maxCollisionCount = Math.Max(maxCollisionCount, tuple.Count);
-                        }
+                        if (valuesThatMatch.Count >= maxResults)
+                            break;
+                    }
+                    else if (!hasExactMatch)
+                    {
+                        averageDistanceDiv += score;
+                        collisionCounts.Add((score, value.Key));
                     }
                 }
             }
 
-            _dictToSearchWith.Clear();
-            if (collisionCounts.IsEmpty)
-                return;
-            
-            collisionCounts.AsSpan().Sort(static (x, y) =>
+            if (!hasExactMatch && !collisionCounts.IsEmpty)
             {
-                int r;
-                if ((r = x.Count.CompareTo(y.Count)) != 0)
-                    return r;
-                if ((r = x.Value.Value.CompareTo(y.Value.Value, StringComparison.Ordinal)) != 0)
-                    return r;
-                return x.Value.Id.CompareTo(y.Value.Id);
-            });
+                int maxDist = (int)((averageDistanceDiv * 1.25) / collisionCounts.Count);
+                collisionCounts.AsSpan().Sort(static (x, y) =>
+                {
+                    int r = x.Score.CompareTo(y.Score);
+                    return r == 0 ? x.Value.Value.CompareTo(y.Value.Value, StringComparison.Ordinal) : r;
+                });
 
-            int acceptedMinCount = collisionCounts[^1].Count == 1 ? 1 : (int)Math.Ceiling(totalCollisions / (double)numWithMultipleCollisions) + 1;
-            for (int i = collisionCounts.Count - 1; i >= 0; i--)
-            {
-                (int collisionCount, StringMatchKey matchedValue) = collisionCounts[i];
-                if (collisionCount < acceptedMinCount)
+                for (int i = 0; i < collisionCounts.Count; ++i)
                 {
-                    break;
-                }
-                else
-                {
+                    (int score, StringMatchKey matchedValue) = collisionCounts[i];
+                    if (score > maxDist || valuesThatMatch.Count >= maxResults)
+                    {
+                        break;
+                    }
+
                     valuesThatMatch.Add(matchedValue);
                 }
             }
         }
 
-        private readonly record struct TriagramIndex(char Left, char Middle, char Right)
-        {
-            public override int GetHashCode() => HashCode.Combine(Left, Middle, Right);
-
-            public static TriagramIndex CreateAt(ReadOnlySpan<char> chars, int index)
-            {
-                Guard.IsInRange(index, -2, chars.Length + 2);
-
-                if (chars.Length < 3)
-                {
-                    char left = (++index < 0 || index >= chars.Length) ? ' ' : chars[index];
-                    char middle = (++index < 0 || index >= chars.Length) ? ' ' : chars[index];
-                    char right = (index < 0 || index >= chars.Length) ? ' ' : chars[index];
-
-                    return new TriagramIndex(char.ToLower(left), char.ToLower(middle), char.ToLower(right));
-                }
-                else if (index < 0)
-                {
-                    return index == -2 ? new TriagramIndex(' ', ' ', char.ToLower(chars[0])) : new TriagramIndex(' ', char.ToLower(chars[0]), char.ToLower(chars[1]));
-                }
-                else if (index >= chars.Length)
-                {
-                    return index == chars.Length + 1 ? new TriagramIndex(char.ToLower(chars[^1]), ' ', ' ') : new TriagramIndex(char.ToLower(chars[^2]), char.ToLower(chars[^1]), ' ');
-                }
-                else
-                {
-                    // Yeah this actually kinda sucks
-                    return Unsafe.ReadUnaligned<TriagramIndex>(ref Unsafe.As<char, byte>(ref chars.DangerousGetReferenceAt(index)));
-                }
-            }
-        }
+        private record struct StringValue(StringMatchKey Key, int DuplicateCount) : IEquatable<StringValue>;
     }
 
     public readonly record struct StringMatchKey(string Value, AssetId Id) : IEquatable<StringMatchKey>

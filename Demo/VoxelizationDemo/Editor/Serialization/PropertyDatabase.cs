@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Xml.Linq;
 using Primary.Collections;
+using Primary.Components;
 
 namespace VoxelizationDemo.Editor.Serialization
 {
@@ -124,7 +125,7 @@ namespace VoxelizationDemo.Editor.Serialization
                 }
             }
 
-            return new PropertyList(provider, propertySources.ToFrozenDictionary());
+            return new PropertyList(type.GetCustomAttribute<DontSerializeComponentAttribute>() == null, provider, propertySources.ToFrozenDictionary());
         }
 
         private sealed class PropertyMethodProxy<TObject, TValue>

@@ -1,10 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Interop.PhysX;
 using Primary.Common;
+using Primary.Components;
+using Primary.Console;
+using Primary.Scenes;
 
 namespace Primary.Physics
 {
@@ -12,54 +16,21 @@ namespace Primary.Physics
     {
         private readonly PhysicsConfig _config;
 
-        private readonly PxAllocatorCallback* _allocatorCallback;
-        private readonly PxErrorCallback* _errorCallback;
-
-        private readonly bool _ownsObjects;
-        private readonly PxFoundation* _foundation;
-        private readonly PxPhysics* _physics;
-
-        private readonly PxMaterial* _defaultMat;
+        private readonly PhysXManager _physXManager;
+        private readonly PhysicsTree _physicsTree;
+        private readonly StaticRigidObjectGrid _staticRigidObjectGrid;
 
         private bool _disposedValue;
 
         internal PhysicsManager()
         {
-            if (OperatingSystem.IsWindows())
-            {
-                // stupid ass windows can't find 'PhysXCommon_64.dll' bs
-                NativeLibrary.Load("runtimes/win-x64/native/PhysXCommon_64.dll");
-            }
-
             _config = new PhysicsConfig();
 
-            _allocatorCallback = PhysXInterop.CreateAllocatorCallback((delegate* unmanaged[Cdecl]<ulong, sbyte*, sbyte*, int, void*>)&AllocateFunc, (delegate* unmanaged[Cdecl]<void*, void>)&DeallocateFunc);
-            _errorCallback = PhysXInterop.CreateErrorCallback((delegate* unmanaged[Cdecl]<PxErrorCode, sbyte*, sbyte*, int, void>)&ErrorFunc);
+            _physXManager = new PhysXManager();
+            _physicsTree = new PhysicsTree();
+            _staticRigidObjectGrid = new StaticRigidObjectGrid();
 
-            PxFoundation* currentFoundation = PhysXInterop.PxGetFoundation();
-            PxPhysics* currentPhysics = PhysXInterop.PxGetPhysics();
-            if ((currentFoundation == null) != (currentPhysics == null))
-            {
-                throw new InvalidOperationException("PhysX must either be fully initialized or not at all!");
-            }
-            else if (currentFoundation != null)
-            {
-                EngLog.Physics.Information("Using unowned PhysX objects");
-
-                _ownsObjects = false;
-
-                _foundation = currentFoundation;
-                _physics = currentPhysics;
-            }
-            else
-            {
-                _ownsObjects = true;
-
-                _foundation = PhysXInterop.PxCreateFoundation(_allocatorCallback, _errorCallback);
-                _physics = PhysXInterop.PxCreatePhysics(_foundation, new PxTolerancesScale { length = 1.0f, speed = 1.0f }, Engine.IsDebugBuild, null);
-            }
-
-            _defaultMat = _physics->createMaterial(0.5f, 0.5f, 0.1f);
+            ConsoleManager.Register(_config);
         }
 
         private void Dispose(bool disposing)
@@ -68,16 +39,10 @@ namespace Primary.Physics
             {
                 if (disposing)
                 {
-                    _defaultMat->release();
+                    ConsoleManager.Unregister<PhysicsConfig>();
 
-                    if (_ownsObjects)
-                    {
-                        _physics->release();
-                        _foundation->release();
-                    }
-
-                    PhysXInterop.DestroyErrorCallback(_errorCallback);
-                    PhysXInterop.DestroyAllocatorCallback(_allocatorCallback);
+                    _staticRigidObjectGrid.Dispose();
+                    _physXManager.Dispose();
                 }
 
                 _disposedValue = true;
@@ -95,37 +60,35 @@ namespace Primary.Physics
             GC.SuppressFinalize(this);
         }
 
-        #region Function pointers
-        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        private static void* AllocateFunc(ulong numBytes, sbyte* typeName, sbyte* filename, int line)
+        internal void RegisterCollider(Collider collider)
         {
-            return NativeMemory.AlignedAlloc((nuint)numBytes, 16);
+            _physicsTree.AddCollider(collider.Entity, collider);
         }
 
-        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        private static void DeallocateFunc(void* ptr)
+        internal void UnregisterCollider(Collider collider)
         {
-            NativeMemory.Free(ptr);
+            _physicsTree.RemoveCollider(collider.Entity);
         }
 
-        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        private static void ErrorFunc(PxErrorCode code, sbyte* message, sbyte* filename, int line)
+        internal RigidObject FindRigidObjectFor(Collider collider, Vector3 position)
         {
-            string messageStr = new string(message);
-            switch (code)
+            SceneEntity entity = collider.Entity;
+            do
             {
-                case PxErrorCode.eDEBUG_INFO: EngLog.Physics.Information("[{code}]: " + messageStr, code); break;
-                case PxErrorCode.eDEBUG_WARNING: EngLog.Physics.Warning("[{code}]: " + messageStr, code); break;
-                default: EngLog.Physics.Error("[{code}]: " + messageStr, code); break;
-            }
+                ref PhysicsTreeNode node = ref _physicsTree.TryGetNode(entity);
+                if (!Unsafe.IsNullRef(in node) && node.Object is RigidObject rigidObject)
+                {
+                    return rigidObject;
+                }
+            } while (!(entity = entity.Parent).IsNull);
+
+            return _staticRigidObjectGrid.GetRigidObject(position);
         }
-        #endregion
 
         public PhysicsConfig Config => _config;
 
-        internal PxFoundation* PhysXFoundation => _foundation;
-        internal PxPhysics* PhysXPhysics => _physics;
-
-        internal PxMaterial* PhysXDefaultMat => _defaultMat;
+        internal PhysXManager PhysX => _physXManager;
+        public PhysicsTree PhysicsTree => _physicsTree;
+        public StaticRigidObjectGrid StaticRigidObjectGrid => _staticRigidObjectGrid;
     }
 }

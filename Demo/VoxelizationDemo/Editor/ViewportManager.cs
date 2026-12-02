@@ -58,7 +58,8 @@ namespace VoxelizationDemo.Editor
         {
             EditorState state = VoxelRuntime.Instance.EditorManager.EditorState;
 
-            if (!ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow | ImGuiHoveredFlags.AllowWhenBlockedByPopup) && !ImGui.IsAnyItemActive() && !ImGui.IsAnyItemHovered())
+            ImGuiIOPtr io = ImGui.GetIO();
+            if (!ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow | ImGuiHoveredFlags.AllowWhenBlockedByPopup) && !ImGui.IsAnyItemActive() && !ImGui.IsAnyItemHovered() && !io.WantCaptureKeyboard)
             {
                 PointerDevice pointer = InputSystem.Pointer;
                 KeyboardDevice keyboard = InputSystem.Keyboard;
@@ -76,19 +77,19 @@ namespace VoxelizationDemo.Editor
             {
                 if (state.PrimaryScene != null)
                 {
-                    ImGui.Text(state.PrimaryScene.Name);
+                    ImGui.Text(state.PrimaryScene.Scene.Name);
                     ImGui.Indent();
 
                     if (ImGui.MenuItem("Blank entity"u8))
                     {
-                        SceneEntity entity = state.PrimaryScene.CreateEntity(SceneEntity.Null);
+                        SceneEntity entity = UndoHistory.RecordCreateEntity(state.PrimaryScene.Scene, SceneEntity.Null);
 
                         Select.Add(entity);
                     }
 
                     if (ImGui.MenuItem("Mesh renderer"u8))
                     {
-                        SceneEntity entity = state.PrimaryScene.CreateEntity(SceneEntity.Null);
+                        SceneEntity entity = UndoHistory.RecordCreateEntity(state.PrimaryScene.Scene, SceneEntity.Null);
                         entity.AddComponent<MeshRenderer>();
 
                         Select.Add(entity);
@@ -140,10 +141,26 @@ namespace VoxelizationDemo.Editor
                     }
                 }
 
+                if (ImGui.MenuItem("DearImGui style editor"u8))
+                {
+                    if (!EditorManager.Instance.WindowManager.HasWindowOpen<DearImGuiStyleWindow>())
+                    {
+                        EditorManager.Instance.WindowManager.AddOpenWindow(new DearImGuiStyleWindow());
+                    }
+                }
+
+                if (ImGui.MenuItem("Console"u8))
+                {
+                    if (!EditorManager.Instance.WindowManager.HasWindowOpen<ConsoleWindow>())
+                    {
+                        EditorManager.Instance.WindowManager.AddOpenWindow(new ConsoleWindow());
+                    }
+                }
+
                 ImGui.EndPopup();
             }
 
-            _cameraManager.UpdateCamera();
+            _cameraManager.UpdateCamera(!io.WantCaptureMouse && !io.WantCaptureKeyboard, !io.WantCaptureKeyboard);
         }
 
         public CameraManager Camera => _cameraManager;

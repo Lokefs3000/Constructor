@@ -1,0 +1,101 @@
+{
+    "hierchy": {
+        "totalCount": 3,
+        "signatures": [
+            {
+                "types": [
+                    "Primary.Components.Transform, Primary",
+                    "Primary.Components.MeshRenderer, Primary"
+                ],
+                "count": 3,
+                "entities": [
+                    {
+                        "uuid": "01a23257-b2e9-7c27-93b8-9e0ef4800d8c",
+                        "name": "Capsule",
+                        "enabled": true,
+                        "components": [
+                            {
+                                "Position": 0,
+                                "Rotation": [
+                                    0,
+                                    1
+                                ],
+                                "Scale": 1
+                            },
+                            {
+                                "Mesh": [
+                                    "01a21e55-fd85-75ee-8fbe-73c84e93d04f",
+                                    1879813304
+                                ],
+                                "Material": "01a1c638-0f50-79f0-8d0a-7aad681bea26",
+                                "Layers": 18446744073709551615
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "01a23268-b113-7a62-a6b3-ffe114c828d8",
+                        "name": "Trunk",
+                        "enabled": true,
+                        "components": [
+                            {
+                                "Position": [
+                                    0,
+                                    0.8670264,
+                                    0
+                                ],
+                                "Rotation": [
+                                    0,
+                                    1
+                                ],
+                                "Scale": [
+                                    1,
+                                    0.2,
+                                    1
+                                ]
+                            },
+                            {
+                                "Mesh": [
+                                    "01a1bacb-7829-7c90-810a-d3717c09e7c3",
+                                    -36135027
+                                ],
+                                "Material": "01a1bad7-c9ca-76a0-bf64-94898e00ecc2",
+                                "Layers": 18446744073709551615
+                            }
+                        ]
+                    },
+                    {
+                        "uuid": "01a23269-7a39-7082-b9d3-32a0545910c9",
+                        "name": "Leaves",
+                        "enabled": true,
+                        "components": [
+                            {
+                                "Position": 0,
+                                "Rotation": [
+                                    0,
+                                    1
+                                ],
+                                "Scale": [
+                                    0.5,
+                                    1,
+                                    0.5
+                                ]
+                            },
+                            {
+                                "Mesh": [
+                                    "01a1bacb-7829-7c90-810a-d3717c09e7c3",
+                                    -35741813
+                                ],
+                                "Material": "01a1bae1-0cbb-7d93-9eb8-c833f57f2d51",
+                                "Layers": 18446744073709551615
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "relationships": {
+            "1": 0,
+            "2": 1
+        }
+    }
+}

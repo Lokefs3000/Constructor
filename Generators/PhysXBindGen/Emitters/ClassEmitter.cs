@@ -49,20 +49,30 @@ namespace PhysXBindGen.Emitters
                         }
 
                         sb.Append('(');
+                        sb.Append(currentClass.Name);
 
-                        for (int j = 0; j < methodArguments.Count; j++)
+                        if (methodArguments.Count > 0)
                         {
-                            MethodArgument argument = methodArguments[j];
+                            sb.Append("*, ");
 
-                            string? addendum = null;
-                            EmitterUtil.WriteTypeName(sb, argument.Type, ref addendum);
-                            if (addendum != null)
-                                sb.Append(addendum);
-
-                            if (i < methodArguments.Count - 1)
+                            for (int j = 0; j < methodArguments.Count; j++)
                             {
-                                sb.Append(", ");
+                                MethodArgument argument = methodArguments[j];
+
+                                string? addendum = null;
+                                EmitterUtil.WriteTypeName(sb, argument.Type, ref addendum);
+                                if (addendum != null)
+                                    sb.Append(addendum);
+
+                                if (i < methodArguments.Count - 1)
+                                {
+                                    sb.Append(", ");
+                                }
                             }
+                        }
+                        else
+                        {
+                            sb.Append('*');
                         }
 
                         sb.AppendLine(")\" />");

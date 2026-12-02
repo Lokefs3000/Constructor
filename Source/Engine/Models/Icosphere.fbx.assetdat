@@ -1,8 +1,9 @@
-asset_id = "019f320a97767cdcaddc1e50af3f67ed"
+asset_id = "01a21e55fda17b99bd02a95bfd7900d3"
 meta_version = 1
 [unique_config]
 index_stride_mode = 0
 uv_channels = 255
+scale = 1.0
 [[sub_assets]]
 asset_type = "Primary.Assets.MeshAsset, Primary, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
 local_id = -1728422279

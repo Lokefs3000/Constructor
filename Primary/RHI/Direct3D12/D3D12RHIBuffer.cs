@@ -128,8 +128,9 @@ namespace Primary.RHI.Direct3D12
             return $"RHIBuffer{{{_debugName}}}";
         }
 
-        public override unsafe RHIBufferNative* GetAsNative() => (RHIBufferNative*)_nativeRep;
-        public override unsafe RHIResourceNative* GetBaseAsNative() => (RHIResourceNative*)_nativeRep;
+        public D3D12RHIBufferNative* GetRealAsNative() => _nativeRep;
+        public override RHIBufferNative* GetAsNative() => (RHIBufferNative*)_nativeRep;
+        public override RHIResourceNative* GetBaseAsNative() => (RHIResourceNative*)_nativeRep;
 
         public override RHIResourceType Type => RHIResourceType.Buffer;
 

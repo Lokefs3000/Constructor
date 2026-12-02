@@ -450,7 +450,7 @@ namespace Primary.Profiling
 
             if (_timings.Capacity != profiler.HistorySize)
             {
-                _timings.ResizeCapacity(profiler.HistorySize);
+                _timings.EnsureCapacity(profiler.HistorySize);
             }
 
             _timings.PushBack(new CapturedTimings(renderTime, gcTime));

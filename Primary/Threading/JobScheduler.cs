@@ -7,6 +7,7 @@ using CommunityToolkit.Diagnostics;
 using Primary.Common;
 using Primary.Threading.Scheduling;
 using Primary.Threading.Statistics;
+using TerraFX.Interop.Windows;
 
 namespace Primary.Threading
 {
@@ -204,7 +205,7 @@ namespace Primary.Threading
 
         internal int GetRandomWorkerIndex()
         {
-            return Random.Shared.Next(_workers[0].CanAcceptJobs ? 0 : 1, _workers.Length - 1);
+            return _workers.Length == 1 ? 0 : Random.Shared.Next(_workers[0].CanAcceptJobs ? 0 : 1, _workers.Length - 1);
         }
 
         public void WaitForAllJobs()
@@ -265,13 +266,8 @@ namespace Primary.Threading
         public static JobHandle Schedule(IJob job, JobHandle parentJob, JobPriority priority = JobPriority.Normal)
         {
             JobScheduler scheduler = Instance;
-            if (scheduler._workers.Length == 1)
-            {
-                job.Execute();
-                return JobHandle.Completed;
-            }
-
             JobData jobData = scheduler._jobDataPool.GetPooledJob();
+
             JobHandle jobHandle = jobData.SetupForNewJob(priority, job, JobFlags.HasDependencies);
 
             if (parentJob.IsValid && !parentJob.HasCompleted)
@@ -288,13 +284,8 @@ namespace Primary.Threading
         public static JobHandle Schedule(IJob job, ReadOnlySpan<JobHandle> parentJobs, JobPriority priority = JobPriority.Normal)
         {
             JobScheduler scheduler = Instance;
-            if (scheduler._workers.Length == 1)
-            {
-                job.Execute();
-                return JobHandle.Completed;
-            }
-
             JobData jobData = scheduler._jobDataPool.GetPooledJob();
+
             JobHandle jobHandle = jobData.SetupForNewJob(priority, job, JobFlags.HasDependencies);
 
             foreach (ref readonly JobHandle parentJob in parentJobs)

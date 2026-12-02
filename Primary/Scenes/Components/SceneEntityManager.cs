@@ -1,15 +1,16 @@
-﻿using Arch.Core;
+﻿using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Arch.Core;
 using Arch.Core.Extensions;
 using CommunityToolkit.Diagnostics;
+using Microsoft.Extensions.DependencyModel;
 using Primary.Collections;
 using Primary.Common;
 using Primary.Components;
 using Primary.Scenes.Entities;
 using Primary.Scripting;
-using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
-using System.Runtime.CompilerServices;
 
 namespace Primary.Scenes.Components
 {
@@ -132,7 +133,7 @@ namespace Primary.Scenes.Components
 
         private void OnComponentTypeLoaded(Type type, Attribute attribute, ReadOnlySpan<Attribute> allAttributes)
         {
-            if (type.IsAssignableTo(typeof(IComponent)) && type.GetConstructor(BindingFlags.Instance | BindingFlags.Public, Type.EmptyTypes) != null)
+            if (type.IsAssignableTo(typeof(IComponent)) && !type.IsAbstract && (type.IsValueType || type.GetConstructor(BindingFlags.Instance | BindingFlags.Public, Type.EmptyTypes) != null))
             {
                 _registry.RegisterComponent(type);
                 _hasModifiedRegistry = true;
@@ -159,7 +160,11 @@ namespace Primary.Scenes.Components
         public void RegisterComponent<T>() where T : IComponent, new() => _registry.RegisterComponentTemplated<T>();
 
         /// <inheritdoc cref="ComponentDependencyGraph.BuildDependencyGraph"/>
-        public void RebuildDependencyGraph() => _dependencyGraph.BuildDependencyGraph();
+        public void RebuildDependencyGraph()
+        {
+            _dependencyGraph.BuildDependencyGraph();
+            _hasModifiedRegistry = false;
+        }
 
         /// <inheritdoc cref="ComponentCallbacks.AddComponentAddedCallback{T}(ComponentCallback)"/>
         public void AddComponentAddedCallback<T>(ComponentCallback callback) where T : IComponent, new() => _callbacks.AddComponentAddedCallback<T>(callback);
@@ -184,7 +189,7 @@ namespace Primary.Scenes.Components
             ref readonly ComponentDependency dependency = ref _dependencyGraph.FindDependencyGraph(type);
             if (Unsafe.IsNullRef(in dependency))
             {
-                EngLog.Script.Error("Failed to find dependency graph for component: {c}", type);
+                EngLog.Scene.Error("Failed to find dependency graph for component: {c}", type);
                 return ref Unsafe.NullRef<GenericComponent>();
             }
 
@@ -229,7 +234,7 @@ namespace Primary.Scenes.Components
             ref readonly ComponentDependency dependency = ref _dependencyGraph.FindDependencyGraph(type);
             if (Unsafe.IsNullRef(in dependency))
             {
-                EngLog.Script.Error("Failed to find dependency graph for component: {c}", type);
+                EngLog.Scene.Error("Failed to find dependency graph for component: {c}", type);
                 return null;
             }
 
@@ -276,7 +281,7 @@ namespace Primary.Scenes.Components
             ref readonly ComponentDependency dependency = ref _dependencyGraph.FindDependencyGraph(type);
             if (Unsafe.IsNullRef(in dependency))
             {
-                EngLog.Script.Error("Failed to find dependency graph for component: {c}", type);
+                EngLog.Scene.Error("Failed to find dependency graph for component: {c}", type);
                 return false;
             }
 
@@ -352,7 +357,7 @@ namespace Primary.Scenes.Components
             ref readonly ComponentDependency dependency = ref _dependencyGraph.FindDependencyGraph(type);
             if (Unsafe.IsNullRef(in dependency))
             {
-                EngLog.Script.Error("Failed to find dependency graph for component: {c}", type);
+                EngLog.Scene.Error("Failed to find dependency graph for component: {c}", type);
                 return false;
             }
 
@@ -491,7 +496,7 @@ namespace Primary.Scenes.Components
                 EntityEnabled?.Invoke(entity);
         }
 
-        internal Entity CreateReadyEntity(Scene scene)
+        internal Entity CreateReadyEntity(Scene scene, bool suppressCreationEvent = false)
         {
             Entity e = scene.World.Create(
                 new EntityScene { SceneId = scene.Id },
@@ -501,8 +506,165 @@ namespace Primary.Scenes.Components
 
             AddComponent<Transform>(in e);
 
-            EntityCreated?.Invoke(e);
+            if (!suppressCreationEvent)
+                EntityCreated?.Invoke(e);
             return e;
+        }
+
+        internal void CreateReadyEntities(Scene scene, Span<SceneEntity> outputEntities, bool suppressCreationEvent = false)
+        {
+            if (outputEntities.IsEmpty)
+            {
+                return;
+            }
+        
+            using RentedArray<Entity> tempEntities = new RentedArray<Entity>(outputEntities.Length);
+        
+            Signature signature = new Signature(
+                typeof(EntityScene),
+                typeof(EntityEnabled),
+                typeof(EntityName),
+                typeof(EntityRelationships),
+                typeof(Transform),
+                typeof(LocalTransform),
+                typeof(WorldTransform));
+        
+            scene.World.Create(
+                tempEntities.Span,
+                signature,
+                outputEntities.Length);
+
+            Slot from = scene.World.GetEntityData(tempEntities[^1]).Slot;
+            Slot to = scene.World.GetEntityData(tempEntities[0]).Slot;
+
+            Archetype archetype = tempEntities[0].GetArchetype();
+            for (int chunkIndex = from.ChunkIndex; chunkIndex >= to.ChunkIndex; --chunkIndex)
+            {
+                ref Chunk chunk = ref archetype.GetChunk(chunkIndex);
+
+                bool isStart = chunkIndex == from.ChunkIndex;
+                bool isEnd = chunkIndex == to.ChunkIndex;
+
+                int upper = isStart ? from.Index + 1 : chunk.Count;
+                int lower = isEnd ? to.Index : 0;
+
+                chunk.GetSpan<EntityScene>()[lower..upper].Fill(new EntityScene { SceneId = scene.Id });
+                chunk.GetSpan<EntityEnabled>()[lower..upper].Fill(new EntityEnabled { Enabled = true });
+                chunk.GetSpan<EntityName>()[lower..upper].Fill(new EntityName { Name = "New SceneEntity" });
+
+                chunk.GetSpan<Transform>()[lower..upper].Fill(new Transform { });
+                chunk.GetSpan<LocalTransform>()[lower..upper].Clear();
+                chunk.GetSpan<WorldTransform>()[lower..upper].Fill(new WorldTransform { });
+
+                // Contains objects so it needs to be created unique per entity
+                foreach (ref EntityRelationships comp in chunk.GetSpan<EntityRelationships>()[lower..upper])
+                {
+                    comp = new EntityRelationships { };
+                }
+            }
+        
+            for (int i = 0; i < outputEntities.Length; i++)
+            {
+                ref SceneEntity e = ref outputEntities[i];
+                e = tempEntities[i];
+        
+                if (!suppressCreationEvent)
+                    EntityCreated?.Invoke(e);
+            }
+        }
+
+        internal void CreateReadyEntities(Scene scene, ReadOnlySpan<ComponentType> signature, Span<SceneEntity> outputEntities, bool suppressCreationEvent = false)
+        {
+            if (outputEntities.IsEmpty)
+            {
+                return;
+            }
+        
+            using RentedArray<Entity> tempEntities = new RentedArray<Entity>(outputEntities.Length);
+        
+            using RentedList<ComponentType> realSignature = [
+                typeof(EntityScene),
+                typeof(EntityEnabled),
+                typeof(EntityName),
+                typeof(EntityRelationships),
+                typeof(Transform)
+                ];
+        
+            foreach (ComponentType type in signature)
+            {
+                if (!realSignature.Contains(type))
+                {
+                    realSignature.Add(type);
+                }
+            }
+        
+            for (int i = 4; i < realSignature.Count; ++i)
+            {
+                ComponentType type = realSignature[i];
+                Type realType = type.Type;
+        
+                ref readonly ComponentDependency dependency = ref _dependencyGraph.FindDependencyGraph(realType);
+                if (Unsafe.IsNullRef(in dependency))
+                {
+                    EngLog.Scene.Error("Failed to find dependency graph for component: {c}", type);
+                    throw new InvalidOperationException($"Failed to find dependency graph for component: {type}");
+                }
+        
+                foreach (ComponentConnection connection in dependency.ConnectionsList)
+                {
+                    if (connection.Type == ConnectionType.Connected || connection.Type == ConnectionType.DependsOn)
+                    {
+                        ComponentType aliasType = connection.Component;
+                        if (!realSignature.Contains(aliasType))
+                        {
+                            realSignature.Add(aliasType);
+                        }
+                    }
+                }
+            }
+
+            scene.World.Create(
+                tempEntities.Span,
+                realSignature.AsSpan(),
+                outputEntities.Length);
+
+            Slot from = scene.World.GetEntityData(tempEntities[^1]).Slot;
+            Slot to = scene.World.GetEntityData(tempEntities[0]).Slot;
+
+            Archetype archetype = tempEntities[0].GetArchetype();
+            for (int chunkIndex = from.ChunkIndex; chunkIndex >= to.ChunkIndex; --chunkIndex)
+            {
+                ref Chunk chunk = ref archetype.GetChunk(chunkIndex);
+
+                bool isStart = chunkIndex == from.ChunkIndex;
+                bool isEnd = chunkIndex == to.ChunkIndex;
+
+                int upper = isStart ? from.Index + 1 : chunk.Count;
+                int lower = isEnd ? to.Index : 0;
+
+                chunk.GetSpan<EntityScene>()[lower..upper].Fill(new EntityScene { SceneId = scene.Id });
+                chunk.GetSpan<EntityEnabled>()[lower..upper].Fill(new EntityEnabled { Enabled = true });
+                chunk.GetSpan<EntityName>()[lower..upper].Fill(new EntityName { Name = "New SceneEntity" });
+
+                chunk.GetSpan<Transform>()[lower..upper].Fill(new Transform { });
+                chunk.GetSpan<LocalTransform>()[lower..upper].Clear();
+                chunk.GetSpan<WorldTransform>()[lower..upper].Fill(new WorldTransform { });
+
+                // Contains objects so it needs to be created unique per entity
+                foreach (ref EntityRelationships comp in chunk.GetSpan<EntityRelationships>()[lower..upper])
+                {
+                    comp = new EntityRelationships { };
+                }
+            }
+
+            for (int i = 0; i < outputEntities.Length; i++)
+            {
+                ref SceneEntity e = ref outputEntities[i];
+                e = tempEntities[i];
+        
+                if (!suppressCreationEvent)
+                    EntityCreated?.Invoke(e);
+            }
         }
 
         internal void DestroyEntity(Entity entity, bool dontRemoveFromParent = false)

@@ -54,6 +54,9 @@ namespace PrimaryEditor.Inspector
                 if (inspectorContext.ContextType.Assembly == assembly ||
                     inspectorContext.Groups.Any((x) => x.Type.Assembly == assembly || x.HasReferencesTo(assembly)))
                 {
+                    if (inspectorContext is IDisposable disposable)
+                        disposable.Dispose();
+
                     _contexts.RemoveAt(i);
                     OnInspectEnd?.Invoke(inspectorContext);
 
@@ -113,6 +116,9 @@ namespace PrimaryEditor.Inspector
                 InspectorContext inspectorContext = _contexts[i];
                 if (inspectorContext.MatchesContext(ref context))
                 {
+                    if (inspectorContext is IDisposable disposable)
+                        disposable.Dispose();
+
                     _contexts.RemoveAt(i);
                     if (_primaryContext == inspectorContext)
                         _primaryContext = _contexts.FirstOrDefault();

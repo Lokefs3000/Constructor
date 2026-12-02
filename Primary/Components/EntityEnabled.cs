@@ -7,5 +7,6 @@ namespace Primary.Components
     public record struct EntityEnabled : IComponent
     {
         public bool Enabled;
+        public bool SelfActive;
     }
 }

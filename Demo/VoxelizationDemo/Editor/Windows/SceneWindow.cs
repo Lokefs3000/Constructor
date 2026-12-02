@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using System.Text;
+using System.Text.Json;
 using Hexa.NET.ImGui;
 using Primary.Collections;
 using Primary.Common;
@@ -17,6 +18,7 @@ using PrimaryEditor.Project;
 using PrimaryEditor.Selection;
 using VoxelizationDemo.Core;
 using VoxelizationDemo.Editor.Serialization.Special;
+using VoxelizationDemo.Editor.Tracking;
 using VoxelizationDemo.Editor.Utility;
 
 namespace VoxelizationDemo.Editor.Windows
@@ -64,13 +66,17 @@ namespace VoxelizationDemo.Editor.Windows
                 {
                     isContextMenuOpen = true;
 
-                    if (ImGui.BeginMenu("Add"u8, _currentHoveredScene != null))
+                    Scene? scene = _currentHoveredScene ?? EditorManager.Instance.EditorState.PrimaryScene?.Scene;
+                    if (ImGui.BeginMenu("Add"u8, scene != null))
                     {
-                        SceneEntity parent = _currentHoveredEntity ?? SceneEntity.Null;
-
-                        if (ImGui.MenuItem("Empty entity"u8))
+                        if (scene != null)
                         {
-                            _currentHoveredScene?.CreateEntity(parent);
+                            SceneEntity parent = _currentHoveredEntity ?? SceneEntity.Null;
+
+                            if (ImGui.MenuItem("Empty entity"u8))
+                            {
+                                UndoHistory.RecordCreateEntity(scene, parent);
+                            }
                         }
 
                         ImGui.EndMenu();
@@ -175,21 +181,17 @@ namespace VoxelizationDemo.Editor.Windows
         private void TryOpenNewScene(VoxelRuntime runtime, LoadSceneMode loadMode)
         {
             Window? window = runtime.WindowManager.PrimaryWindow;
-
-            Task.Factory.StartNew(() =>
+            OpenFileDialogResult dialogResult = FileDialog.OpenFile(new OpenFileDialogParams
             {
-                OpenFileDialogResult dialogResult = FileDialog.OpenFile(new OpenFileDialogParams
-                {
-                    DefaultDirectory = ProjectData.Instance!.Paths.ContentFolder,
-                    Filters = [new FileFilter("Scene files", "*.scene")]
-                }, window);
+                DefaultDirectory = ProjectData.Instance!.Paths.ContentFolder,
+                Filters = [new FileFilter("Scene files", "*.scene")]
+            }, window);
 
-                if (dialogResult.Result == FileDialogResult.Ok)
-                {
-                    string fileName = dialogResult.Files[0];
-                    ThreadHelper.ExecuteOnMainThread(() => LoadScenesWithMode(fileName));
-                }
-            });
+            if (dialogResult.Result == FileDialogResult.Ok)
+            {
+                string fileName = dialogResult.Files[0];
+                ThreadHelper.ExecuteOnMainThread(() => LoadScenesWithMode(fileName));
+            }
 
             void LoadScenesWithMode(string fileName)
             {
@@ -198,31 +200,44 @@ namespace VoxelizationDemo.Editor.Windows
                     return;
                 }
 
-                Scene scene = runtime.SceneManager.LoadScene(localPath, loadMode);
-                runtime.EditorManager.SceneTracker.UpdateScenePath(scene, localPath);
+                Scene scene = runtime.SceneManager.CreateScene(Path.GetFileNameWithoutExtension(localPath), loadMode);
+                try
+                {
+                    using Stream stream = FilesystemManager.OpenStream(localPath)!;
+                    using JsonDocument document = JsonDocument.Parse(stream, new JsonDocumentOptions { AllowTrailingCommas = true });
+
+                    SceneSerializer.Deserialize(document.RootElement, scene);
+                    EditorState.SetSceneSourcePath(scene, localPath);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Editor.Error(ex, "Failed to deserialize scene '{name}'", localPath);
+                    runtime.SceneManager.DestroyScene(scene);
+                }
+
             }
         }
 
-        private async Task TrySaveScene(VoxelRuntime runtime, Scene? scene, bool overwriteIfExists)
+        private void TrySaveScene(VoxelRuntime runtime, Scene? scene, bool overwriteIfExists)
         {
             if (scene != null)
             {
                 string? sourcePath = null;
-                if (!overwriteIfExists || !runtime.EditorManager.SceneTracker.TryGetScenePath(scene, out sourcePath))
+                if (!overwriteIfExists || !EditorState.TryGetSceneSourcePath(scene, out sourcePath))
                 {
                     Window? window = runtime.WindowManager.PrimaryWindow;
 
-                    SaveFileDialogResult dialogResult = await Task.Factory.StartNew(() => FileDialog.SaveFile(new SaveFileDialogParams
+                    SaveFileDialogResult dialogResult = FileDialog.SaveFile(new SaveFileDialogParams
                     {
                         DefaultDirectory = ProjectData.Instance!.Paths.ContentFolder,
                         Filters = [new FileFilter("Scene files", "*.scene")],
                         DefaultFileName = sourcePath,
-                    }, window));
+                    }, window);
 
                     if (dialogResult.Result == FileDialogResult.Ok && FilesystemManager.TryGetLocalPath(dialogResult.File, out sourcePath))
                     {
                         sourcePath = Path.ChangeExtension(sourcePath, ".scene");
-                        runtime.EditorManager.SceneTracker.UpdateScenePath(scene, sourcePath);
+                        EditorState.SetSceneSourcePath(scene, sourcePath);
 
                         scene.Name = Path.GetFileNameWithoutExtension(sourcePath) ?? "Untitled";
                     }
@@ -250,6 +265,8 @@ namespace VoxelizationDemo.Editor.Windows
                     {
                         AppLog.Editor.Error("Failed to get full path to serialize scene '{scn}' ({path})", scene.Name, sourcePath);
                     }
+
+                    EditorState.ClearSceneDirty(scene);
                 }
                 catch (Exception ex)
                 {
@@ -260,7 +277,7 @@ namespace VoxelizationDemo.Editor.Windows
             {
                 foreach (Scene loadedScene in runtime.SceneManager.Scenes)
                 {
-                    await TrySaveScene(runtime, scene, overwriteIfExists);
+                    TrySaveScene(runtime, loadedScene, overwriteIfExists);
                 }
             }
         }
@@ -311,7 +328,15 @@ namespace VoxelizationDemo.Editor.Windows
             window.DrawList.AddRectFilled(headerBb.Min, headerBb.Max, ImGui.GetColorU32(backgroundColor));
 
             ImGuiP.RenderArrow(window.DrawList, arrowBb.Min + context.Style.FramePadding, 0xffffffff, isOpened ? ImGuiDir.Down : ImGuiDir.Up);
-            ImGuiP.RenderText(headerBb.Min + new Vector2(context.Style.ItemInnerSpacing.X, context.Style.FramePadding.Y), scene.Name);
+
+            float textOffset = 0.0f;
+            if (EditorState.TryGetSceneData(scene, out SceneMetadata? metadata) && metadata.IsDirty)
+            {
+                textOffset += context.Style.ItemInnerSpacing.X + context.FontSize;
+                window.DrawList.AddCircle(headerBb.Min + new Vector2(context.FontSize * 0.5f + context.Style.ItemInnerSpacing.X, context.FontSize * 0.5f + context.Style.FramePadding.Y), context.FontSize * 0.4f, ImGui.GetColorU32(ImGuiCol.Text));
+            }
+
+            ImGuiP.RenderText(headerBb.Min + new Vector2(context.Style.ItemInnerSpacing.X + textOffset, context.Style.FramePadding.Y), scene.Name);
 
             if (runtime.EditorManager.EditorState.PrimaryScene == scene)
             {
@@ -385,6 +410,8 @@ namespace VoxelizationDemo.Editor.Windows
             if (Select.IsSelected(entity))
                 isHeaderHovered = true;
 
+            bool isDisabled = !entity.SelfActive;
+
             ImGuiCol backgroundColor = (isArrowHeld || isHeaderHeld) ? ImGuiCol.HeaderActive : ((isArrowHovered || isHeaderHovered) ? ImGuiCol.HeaderHovered : ImGuiCol.Header);
             if (backgroundColor != ImGuiCol.Header)
                 window.DrawList.AddRectFilled(arrowBb.Min, arrowBb.Max, ImGui.GetColorU32(backgroundColor));
@@ -393,8 +420,15 @@ namespace VoxelizationDemo.Editor.Windows
             if (backgroundColor != ImGuiCol.Header)
                 window.DrawList.AddRectFilled(headerBb.Min, headerBb.Max, ImGui.GetColorU32(backgroundColor));
 
-            ImGuiP.RenderArrow(window.DrawList, arrowBb.Min + context.Style.FramePadding, 0xffffffff, isOpened ? ImGuiDir.Down : ImGuiDir.Up);
+            ImGuiP.RenderArrow(window.DrawList, arrowBb.Min + new Vector2(context.Style.FramePadding.Y), ImGui.GetColorU32(ImGuiCol.Text), isOpened ? ImGuiDir.Down : ImGuiDir.Up);
+
+            if (isDisabled)
+                ImGui.BeginDisabled();
+
             ImGuiP.RenderText(headerBb.Min + new Vector2(context.Style.ItemInnerSpacing.X, context.Style.FramePadding.Y), entityName);
+
+            if (isDisabled)
+                ImGui.EndDisabled();
 
             ImGuiP.ItemSize(bb, context.Style.FramePadding.Y);
             ImGuiP.ItemAdd(arrowBb, arrowId);
@@ -424,7 +458,7 @@ namespace VoxelizationDemo.Editor.Windows
                     entities.Add(additional.Value);
 
                 using PooledMemoryStream stream = new PooledMemoryStream();
-                EntitySerializer.Serialize(stream, entities.AsSpan());
+                EntitySerializer.Serialize(stream, entities[0]);
 
                 return Encoding.UTF8.GetString(stream.AsSpan());
             }
@@ -444,9 +478,9 @@ namespace VoxelizationDemo.Editor.Windows
             try
             {
                 using MemoryStream stream = new MemoryStream(clipboardBytes, false);
-                SceneEntity newEntity = EntitySerializer.Deserialize(stream, scene, parentEntity);
+                EntitySerializer.Deserialize(stream, scene, parentEntity);
 
-                Select.Add(newEntity, SelectMode.Clear);
+                //Select.Add(newEntity, SelectMode.Clear);
             }
             catch (Exception ex)
             {
@@ -469,7 +503,7 @@ namespace VoxelizationDemo.Editor.Windows
                     entities.Add(additional.Value);
 
                 using PooledMemoryStream stream = new PooledMemoryStream();
-                EntitySerializer.Serialize(stream, entities.AsSpan());
+                EntitySerializer.Serialize(stream, entities[0]);
 
                 Clipboard.SetText(stream.AsSpan());
             }
@@ -491,9 +525,9 @@ namespace VoxelizationDemo.Editor.Windows
                 try
                 {
                     using MemoryStream stream = new MemoryStream(clipboardBytes, false);
-                    SceneEntity newEntity = EntitySerializer.Deserialize(stream, scene, parentEntity);
+                    EntitySerializer.Deserialize(stream, scene, parentEntity);
 
-                    Select.Add(newEntity, SelectMode.Clear);
+                    //Select.Add(newEntity, SelectMode.Clear);
                 }
                 catch (Exception ex)
                 {

@@ -73,7 +73,7 @@ namespace Primary.Collections
             }
             else
             {
-                Array.Copy(_array, _start, newArray, _size, _end - _start);
+                Array.Copy(_array, _start, newArray, 0, _size);
             }
 
             _array = newArray;
@@ -113,18 +113,19 @@ namespace Primary.Collections
         public void PushBack(T item)
         {
             if (_size == _array.Length)
+            {
                 ResizeArray(true);
+            }
+            else if (_end == _array.Length)
+            {
+                _end = 0;
+                _isEndAtStart = true;
+            }
 
             _array[_end++] = item;
 
             ++_size;
             ++_version;
-
-            if (_end == _array.Length)
-            {
-                _end = 0;
-                _isEndAtStart = true;
-            }
         }
 
         public T PopFront()

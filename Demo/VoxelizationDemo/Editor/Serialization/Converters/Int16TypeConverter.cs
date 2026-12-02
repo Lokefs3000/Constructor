@@ -7,14 +7,19 @@ namespace VoxelizationDemo.Editor.Serialization.Converters
 {
     internal sealed class Int16TypeConverter : TypeConverter<short>
     {
-        public override void DeserializeToProperty(ref Utf8JsonReader reader, ValueSource valueSource, object boxed)
+        public override void Deserialize(ref Utf8JsonReader reader, out short value)
         {
-            valueSource.Set(boxed, reader.GetInt16());
+            value = reader.GetInt16();
         }
 
-        public override void SerializeToWriter(Utf8JsonWriter writer, ValueSource valueSource, object boxed)
+        public override void Deserialize(JsonElement element, out short value)
         {
-            writer.WriteNumberValue(valueSource.Get<short>(boxed));
+            value = element.GetInt16();
+        }
+
+        public override void SerializeToWriter(Utf8JsonWriter writer, in short value)
+        {
+            writer.WriteNumberValue(value);
         }
     }
 }

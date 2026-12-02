@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Primary.Collections;
 using Primary.Common;
+using TerraFX.Interop.Windows;
 
 namespace Primary.Threading.Scheduling
 {
@@ -123,6 +124,19 @@ namespace Primary.Threading.Scheduling
 
         internal void TrySchedule(bool insistOnDependencyFinish = false)
         {
+            // No multithreading is possible
+            if (_scheduler.Workers.Length == 1)
+            {
+                if (_status == JobStatus.WaitingOnSubmit ||
+                    (_status == JobStatus.WaitingOnDependencies && _runningDependencies <= 0))
+                {
+                    _status = JobStatus.IsSubmitted;
+                    ExecuteJob();
+                }
+
+                return;
+            }
+
             // Only schedule if the job is waiting on submission because either:
             //  a) The job is newly setup and is waiting to be executed
             //  b) The job has dependencies and is trying to be executed because a dependency finished

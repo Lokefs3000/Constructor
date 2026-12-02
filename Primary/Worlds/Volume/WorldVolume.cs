@@ -9,7 +9,7 @@ using Primary.Scenes.Entities;
 
 namespace Primary.Worlds.Volume
 {
-    [ComponentRequirements(typeof(WorldTransform))]
+    [Component, ComponentRequirements(typeof(WorldTransform))]
     public abstract class WorldVolume : EntityBehaviour, ITransformUpdateListener
     {
         private bool _isGlobal;

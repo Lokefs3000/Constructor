@@ -12,7 +12,7 @@ using Primary.Scenes.Components;
 
 namespace PrimaryEditor.Inspector.Contexts.Entity
 {
-    public sealed class EntityInspectorContext : InspectorContext
+    public sealed class EntityInspectorContext : InspectorContext, IDisposable
     {
         private readonly SceneEntity _entity;
 
@@ -37,6 +37,12 @@ namespace PrimaryEditor.Inspector.Contexts.Entity
 
             SceneEntityManager.Events |= EntityEvents.EntityComponents;
             SceneEntityManager.ComponentAdded += OnComponentAdded;
+            SceneEntityManager.ComponentRemoved += OnComponentRemoved;
+        }
+
+        void IDisposable.Dispose()
+        {
+            SceneEntityManager.ComponentAdded -= OnComponentAdded;
             SceneEntityManager.ComponentRemoved -= OnComponentRemoved;
         }
 

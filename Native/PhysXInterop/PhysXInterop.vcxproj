@@ -194,6 +194,7 @@ copy $(OutDir)$(TargetName).pdb $(SolutionDir)Interop.PhysX\runtimes\win-x64\nat
     <ClInclude Include="public\bridge_PxBase.hpp" />
     <ClInclude Include="public\bridge_PxFoundation.hpp" />
     <ClInclude Include="public\bridge_PxPhysics.hpp" />
+    <ClInclude Include="public\bridge_PxRigidBody.hpp" />
     <ClInclude Include="public\bridge_PxRigidDynamic.hpp" />
     <ClInclude Include="public\bridge_PxRigidStatic.hpp" />
     <ClInclude Include="public\bridge_PxScene.hpp" />
@@ -223,6 +224,7 @@ copy $(OutDir)$(TargetName).pdb $(SolutionDir)Interop.PhysX\runtimes\win-x64\nat
     <ClCompile Include="bridge_PxRefCounted.cpp" />
     <ClCompile Include="bridge_PxSceneQuerySystemBase.cpp" />
     <ClCompile Include="bridge_Utility.cpp" />
+    <ClCompile Include="bridge_PxRigidBody.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="cpp.hint" />

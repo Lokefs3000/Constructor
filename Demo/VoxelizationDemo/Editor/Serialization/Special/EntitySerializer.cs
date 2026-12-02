@@ -1,10 +1,14 @@
 ﻿using System;
 using System.Buffers;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Arch.Core;
+using Arch.Core.Extensions;
 using Collections.Pooled;
 using CommunityToolkit.Diagnostics;
 using Primary.Collections;
@@ -12,210 +16,275 @@ using Primary.Common;
 using Primary.Components;
 using Primary.Reflection;
 using Primary.Scenes;
+using Primary.Scenes.Components;
+using VoxelizationDemo.Editor.Tracking;
+using ComponentRegistry = Primary.Scenes.Components.ComponentRegistry;
 
 namespace VoxelizationDemo.Editor.Serialization.Special
 {
     internal static class EntitySerializer
     {
-        public static void Serialize(Stream stream, ReadOnlySpan<SceneEntity> entities)
+        public static void Serialize(Stream stream, SceneEntity targetEntity, JsonWriterOptions? writerOptions = null)
         {
-            JsonWriterOptions writerOptions = new JsonWriterOptions { };
-            using Utf8JsonWriter writer = new Utf8JsonWriter(stream, writerOptions);
-
-            for (int i = 0; i < entities.Length; ++i)
+            if (targetEntity.HasComponent<DontSerializeTag>())
             {
-                WriteDescending(entities[i]);
+                return;
             }
 
-            void WriteDescending(SceneEntity entity)
+            using Utf8JsonWriter writer = new Utf8JsonWriter(stream, writerOptions.GetValueOrDefault());
+
+            writer.WriteStartObject();
+            Serialize(writer, targetEntity);
+            writer.WriteEndObject();
+        }
+
+        public static void Serialize(Utf8JsonWriter writer, SceneEntity targetEntity)
+        {
+            if (targetEntity.HasComponent<DontSerializeTag>())
+            {
+                return;
+            }
+
+            SerializationManager serialization = EditorManager.Instance.SerializationManager;
+
+            int totalEntityCount = 0;
+
+            Dictionary<Signature, List<SceneEntity>> signatures = new Dictionary<Signature, List<SceneEntity>>();
+            Dictionary<SceneEntity, int> entityIndices = new Dictionary<SceneEntity, int>();
+
+            List<(SceneEntity Entity, SceneEntity Parent)> relationships = new List<(SceneEntity Entity, SceneEntity Parent)>();
+
+            ResolveAllDescending(targetEntity, SceneEntity.Null);
+
+            using RentedArray<byte> formatBuffer = new RentedArray<byte>(256);
+
+            writer.WriteNumber("totalCount", totalEntityCount);
+            writer.WriteStartArray("signatures"u8);
+            {
+                foreach (var (signature, entitiesForSignature) in signatures)
+                {
+                    writer.WriteStartObject();
+                    {
+                        using RentedList<Type> types = new RentedList<Type>();
+
+                        writer.WriteStartArray("types"u8);
+                        {
+                            foreach (ComponentType componentType in signature.Components)
+                            {
+                                Type type = componentType.Type;
+                                if (!s_ignoredComponents.Contains(type) && serialization.IsSerializable(type))
+                                {
+                                    writer.WriteStringValueSegment(type.FullName, false);
+                                    writer.WriteStringValueSegment(", ", false);
+                                    writer.WriteStringValueSegment(type.Assembly.GetName().Name, true);
+
+                                    types.Add(type);
+                                }
+                            }
+                        }
+                        writer.WriteEndArray();
+
+                        writer.WriteNumber("count"u8, entitiesForSignature.Count);
+
+                        writer.WriteStartArray("entities");
+                        {
+                            foreach (SceneEntity entity in entitiesForSignature)
+                            {
+                                writer.WriteStartObject();
+                                {
+                                    writer.WriteString("uuid", EntityTracker.GetUuid(entity));
+                                    writer.WriteString("name", entity.Name);
+                                    writer.WriteBoolean("enabled", entity.Enabled);
+
+                                    writer.WriteStartArray("components");
+                                    {
+                                        foreach (Type type in types)
+                                        {
+                                            if (!serialization.ComponentSerializer.IsSerializable(type))
+                                            {
+                                                writer.WriteNullValue();
+                                            }
+                                            else
+                                            {
+                                                writer.WriteStartObject();
+                                                serialization.ComponentSerializer.Serialize(type, writer, entity.GetComponent(type)!);
+                                                writer.WriteEndObject();
+                                            }
+                                        }
+                                    }
+                                    writer.WriteEndArray();
+                                }
+                                writer.WriteEndObject();
+                            }
+                        }
+                        writer.WriteEndArray();
+                    }
+                    writer.WriteEndObject();
+                }
+            }
+            writer.WriteEndArray();
+
+            writer.WriteStartObject("relationships");
+            {
+                foreach (var (entity, parent) in relationships)
+                {
+                    Guard.IsTrue(entityIndices[entity].TryFormat(formatBuffer.Span, out int bytesWritten));
+                    writer.WriteNumber(formatBuffer.Span[..bytesWritten], entityIndices[parent]);
+                }
+            }
+            writer.WriteEndObject();
+
+            void ResolveAllDescending(SceneEntity entity, SceneEntity parent)
             {
                 if (entity.HasComponent<DontSerializeTag>())
                     return;
 
-                writer.WriteStartObject();
-
-                writer.WriteNumber("id"u8, entity.WrappedEntity.Id);
-                writer.WriteBoolean("enabled"u8, entity.Enabled);
-                writer.WriteString("name"u8, entity.Name);
-
+                if (!entity.IsSceneRoot)
                 {
-                    writer.WriteStartArray("components"u8);
+                    World world = World.Worlds[entity.WrappedEntity.WorldId];
+                    ref EntityData entityData = ref world.GetEntityData(entity.WrappedEntity);
 
-                    SerializationManager manager = EditorManager.Instance.SerializationManager;
-
-                    foreach (ComponentType type in entity.ComponentTypes)
+                    ref List<SceneEntity>? entityList = ref CollectionsMarshal.GetValueRefOrAddDefault(signatures, entityData.Archetype.Signature, out bool exists);
+                    if (!exists || entityList == null)
                     {
-                        if (type.Type.GetCustomAttribute<DontSerializeComponentAttribute>() != null)
-                            continue;
-
-                        IComponent? boxedComponent = entity.GetComponent(type);
-                        Guard.IsNotNull(boxedComponent, $"Failed to get component of type '{type}' on entity");
-
-                        string? fullName = TypeKeyReflector.TypeToKey(type);
-                        Guard.IsNotNull(fullName, $"Failed to get component key for type '{type}'");
-
-                        writer.WriteStartObject();
-                        writer.WriteString("key"u8, fullName);
-
-                        manager.ObjectSerializer.SerializeFromBox(writer, boxedComponent);
-
-                        writer.WriteEndObject();
+                        entityList = [entity];
+                    }
+                    else
+                    {
+                        entityList.Add(entity);
                     }
 
-                    writer.WriteEndArray();
-                }
-
-                {
-                    writer.WriteStartArray("children"u8);
-
-                    foreach (SceneEntity child in entity.Children)
+                    if (!parent.IsNull)
                     {
-                        WriteDescending(child);
+                        relationships.Add((entity, parent));
                     }
 
-                    writer.WriteEndArray();
+                    entityIndices.Add(entity, totalEntityCount++);
+
+                    parent = entity;
+                }
+                else
+                {
+                    parent = SceneEntity.Null;
                 }
 
-                writer.WriteEndObject();
+                foreach (SceneEntity children in entity.Children)
+                {
+                    ResolveAllDescending(children, parent);
+                }
             }
         }
 
-        public static SceneEntity Deserialize(Stream stream, Scene scene, SceneEntity parentEntity)
+        public static void Deserialize(ReadOnlySpan<byte> bytes, Scene scene, SceneEntity parentEntity, JsonReaderOptions? options = null)
         {
-            RentedList<SceneEntity> rootEntities = new RentedList<SceneEntity>();
-
-            using RentedArray<byte> readFromStream = new RentedArray<byte>((int)stream.Length);
-
-            stream.Seek(0, SeekOrigin.Begin);
-            stream.ReadExactly(readFromStream.Span);
-
-            JsonReaderOptions readerOptions = new JsonReaderOptions { };
-            Utf8JsonReader reader = new Utf8JsonReader(readFromStream.Span, readerOptions);
-
-            try
+            JsonReaderOptions readerOptions = options ?? new JsonReaderOptions
             {
-                while (reader.BytesConsumed < readFromStream.Count)
+                CommentHandling = JsonCommentHandling.Skip
+            };
+
+            Utf8JsonReader reader = new Utf8JsonReader(bytes, readerOptions);
+            using JsonDocument document = JsonDocument.ParseValue(ref reader);
+
+            Deserialize(document.RootElement, scene, parentEntity);
+        }
+
+        public static void Deserialize(Stream stream, Scene scene, SceneEntity parentEntity, JsonDocumentOptions? options = null)
+        {
+            JsonDocumentOptions documentOptions = options ?? new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip
+            };
+
+            using JsonDocument document = JsonDocument.Parse(stream, documentOptions);
+            Deserialize(document.RootElement, scene, parentEntity);
+        }
+
+        public static void Deserialize(ref Utf8JsonReader reader, Scene scene, SceneEntity parentEntity)
+        {
+            using JsonDocument document = JsonDocument.ParseValue(ref reader);
+            Deserialize(document.RootElement, scene, parentEntity);
+        }
+
+        public static void Deserialize(JsonElement rootElement, Scene scene, SceneEntity parentEntity)
+        {
+            World world = scene.World;
+            SerializationManager serializer = EditorManager.Instance.SerializationManager;
+            SceneEntityManager entityManager = SceneEntityManager.Instance;
+
+            int totalEntityCount = rootElement.GetProperty("totalCount").GetInt32();
+            int currentEntityOffset = 0;
+
+            using RentedArray<SceneEntity> entities = new RentedArray<SceneEntity>(totalEntityCount);
+
+            JsonElement signaturesElem = rootElement.GetProperty("signatures");
+            foreach (JsonElement signatureElem in signaturesElem.EnumerateArray())
+            {
+                using RentedList<ComponentType> signatureTypes = new RentedList<ComponentType>();
+                using RentedList<Type> rawTypes = new RentedList<Type>();
+                foreach (JsonElement signatureTypeElem in signatureElem.GetProperty("types").EnumerateArray())
                 {
-                    ReadDescending(ref reader, ref rootEntities, parentEntity, true);
+                    Type? type = SceneEntityManager.Instance.FindComponentFromFullName(signatureTypeElem.GetString() ?? string.Empty);
+                    Guard.IsNotNull(type);
+
+                    signatureTypes.Add(type);
+                    rawTypes.Add(type);
                 }
 
-                return rootEntities[0];
-            }
-            catch (Exception)
-            {
-                foreach (SceneEntity rootEntity in rootEntities)
+                int count = signatureElem.GetProperty("count").GetInt32();
+                scene.CreateEntities(SceneEntity.Null, signatureTypes.AsSpan(), entities.Span.Slice(currentEntityOffset, count));
+
+                foreach (JsonElement entityElem in signatureElem.GetProperty("entities").EnumerateArray())
                 {
-                    rootEntity.Destroy();
-                }
+                    SceneEntity entity = entities[currentEntityOffset++];
 
-                rootEntities.Dispose();
-                throw;
-            }
+                    EntityTracker.SetUuid(entity, entityElem.GetProperty("uuid").GetGuid());
+                    entity.Name = entityElem.GetProperty("name").GetString() ?? string.Empty;
+                    entity.Enabled = entityElem.GetProperty("enabled").GetBoolean();
 
-            void ReadDescending(ref Utf8JsonReader reader, ref RentedList<SceneEntity> rootEntities, SceneEntity parentEntity, bool isRootValue)
-            {
-                reader.Read();
-                if (reader.TokenType == JsonTokenType.EndArray)
-                    return;
-                else if (reader.TokenType != JsonTokenType.StartObject)
-                    throw new JsonException("Expected start object");
-                
-                reader.Read();
-                if (reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("id"u8))
-                    throw new JsonException("Expected id property");
-
-                reader.Read();
-                int id = reader.GetInt32();
-
-                reader.Read();
-                if (reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("enabled"u8))
-                    throw new JsonException("Expected enabled property");
-
-                reader.Read();
-                bool enabled = reader.GetBoolean();
-
-                reader.Read();
-                if (reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("name"u8))
-                    throw new JsonException("Expected name property");
-
-                reader.Read();
-                string name = reader.GetString() ?? string.Empty;
-
-                SceneEntity newEntity = scene.CreateEntity(parentEntity);
-                newEntity.Enabled = enabled;
-                newEntity.Name = name;
-
-                if (isRootValue)
-                    rootEntities.Add(newEntity);
-
-                {
-                    reader.Read();
-                    if (reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("components"u8))
-                        throw new JsonException("Expected components property");
-
-                    reader.Read();
-                    if (reader.TokenType != JsonTokenType.StartArray)
-                        throw new JsonException("Expected start array");
-
-                    SerializationManager manager = EditorManager.Instance.SerializationManager;
-
-                    while (reader.TokenType != JsonTokenType.EndArray)
+                    JsonElement componentsArrayElem = entityElem.GetProperty("components");
+                    for (int i = 0; i < rawTypes.Count; ++i)
                     {
-                        reader.Read();
-                        if (reader.TokenType == JsonTokenType.EndArray)
-                            break;
-                        else if (reader.TokenType != JsonTokenType.StartObject)
-                            throw new JsonException("Expected start object");
-
-                        reader.Read();
-                        if (reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("key"u8))
-                            throw new JsonException("Expected key property");
-
-                        reader.Read();
-
-                        Type? type = TypeKeyReflector.KeyToType(reader.GetString() ?? string.Empty);
-                        Guard.IsNotNull(type, $"Failed to get type from component key '{reader.GetString()}'");
-
-                        IComponent? boxedComponent = newEntity.AddComponent(type);
-                        Guard.IsNotNull(boxedComponent, $"Failed to add component of type '{type}' to entity");
-
-                        while (reader.TokenType != JsonTokenType.EndObject)
+                        JsonElement componentDataElem = componentsArrayElem[i];
+                        if (componentDataElem.ValueKind == JsonValueKind.Null)
                         {
-                            reader.Read();
-                            if (reader.TokenType == JsonTokenType.EndObject)
-                                break;
-                            else if (reader.TokenType != JsonTokenType.PropertyName)
-                                throw new JsonException("Expected property name");
-
-                            ReadOnlySpan<byte> propertyName = reader.ValueSpan;
-
-                            reader.Read();
-                            manager.ObjectSerializer.DeserializeIntoBox(boxedComponent, propertyName, ref reader);
+                            serializer.ComponentSerializer.Initialize(rawTypes[i], entity);
+                        }
+                        else
+                        {
+                            serializer.ComponentSerializer.Initialize(rawTypes[i], entity);
+                            serializer.ComponentSerializer.Deserialize(rawTypes[i], componentDataElem, entity);
                         }
 
-                        newEntity.SetComponent(boxedComponent, type);
+                        if (entityManager.DependencyGraph.Dependencies.TryGetValue(rawTypes[i], out ComponentDependency dependency))
+                        {
+                            foreach (ComponentConnection connection in dependency.Connections)
+                            {
+                                if ((connection.Type == ConnectionType.Connected || connection.Type == ConnectionType.DependsOn) && !rawTypes.Contains(connection.Component))
+                                {
+                                    serializer.ComponentSerializer.Initialize(connection.Component, entity);
+                                }
+                            }
+                        }
                     }
                 }
+            }
 
-                {
-                    reader.Read();
-                    if (reader.TokenType != JsonTokenType.PropertyName || !reader.ValueTextEquals("children"u8))
-                        throw new JsonException("Expected children property");
+            JsonElement relationshipsElem = rootElement.GetProperty("relationships");
+            foreach (JsonProperty relationshipProperty in relationshipsElem.EnumerateObject())
+            {
+                SceneEntity entity = entities[int.Parse(relationshipProperty.Name)];
+                SceneEntity parent = entities[relationshipProperty.Value.GetInt32()];
 
-                    reader.Read();
-                    if (reader.TokenType != JsonTokenType.StartArray)
-                        throw new JsonException("Expected start array");
-
-                    while (reader.TokenType != JsonTokenType.EndArray)
-                    {
-                        ReadDescending(ref reader, ref rootEntities, newEntity, false);
-                    }
-                }
-
-                reader.Read();
-                if (reader.TokenType != JsonTokenType.EndObject)
-                    throw new JsonException("Expected end object");
+                entity.Parent = parent;
             }
         }
+
+        private static readonly FrozenSet<Type> s_ignoredComponents = [
+            typeof(EntityScene),
+            typeof(EntityEnabled),
+            typeof(EntityName),
+            typeof(EntityRelationship),
+            typeof(EntityRelationships)
+            ];
     }
 }

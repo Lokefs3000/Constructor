@@ -114,6 +114,10 @@ namespace VoxelizationDemo.Editor
             _position = Vector3.Zero;
             _viewQuat = Quaternion.Identity;
 
+            _forwardVector = Vector3.Transform(Vector3.UnitZ, _viewQuat);
+            _upVector = Vector3.Transform(Vector3.UnitY, _viewQuat);
+            _rightVector = Vector3.Transform(Vector3.UnitX, _viewQuat);
+
             InputSystem.AddScheme(_scheme);
         }
 
@@ -138,10 +142,10 @@ namespace VoxelizationDemo.Editor
             }, WindowManager.Instance.PrimaryWindow!, null));
         }
 
-        internal void UpdateCamera()
+        internal void UpdateCamera(bool canRotateCamera, bool canMoveCamera)
         {
             bool shouldUpdateTransform = false;
-            if (InputSystem.Pointer.IsButtonHeld(MouseButton.Right))
+            if (canRotateCamera && InputSystem.Pointer.IsButtonHeld(MouseButton.Right))
             {
                 Vector2 delta = Vector2.Shuffle(InputSystem.Pointer.MouseDelta, 1, 0) * 0.25f;
                 if (delta != Vector2.Zero)
@@ -153,23 +157,26 @@ namespace VoxelizationDemo.Editor
 
                     _viewQuat = Quaternion.CreateFromYawPitchRoll(rad.Y, rad.X, 0.0f);
                     shouldUpdateTransform = true;
+
+                    _forwardVector = Vector3.Transform(Vector3.UnitZ, _viewQuat);
+                    _upVector = Vector3.Transform(Vector3.UnitY, _viewQuat);
+                    _rightVector = Vector3.Transform(Vector3.UnitX, _viewQuat);
                 }
             }
 
-            _forwardVector = Vector3.Transform(Vector3.UnitZ, _viewQuat);
-            _upVector = Vector3.Transform(Vector3.UnitY, _viewQuat);
-            _rightVector = Vector3.Transform(Vector3.UnitX, _viewQuat);
-
-            Vector3 directionVector = new Vector3(_leftRightAction.Value.ValueSingle, _upDownAction.Value.ValueSingle, _forwardBackwardAction.Value.ValueSingle);
-            if (directionVector != Vector3.Zero)
+            if (canMoveCamera && InputSystem.Pointer.IsButtonHeld(MouseButton.Right))
             {
-                float movementSpeed = (_speedupAction.Value.ValueBoolean ? 35.0f : 3.0f) * Time.DeltaTime;
+                Vector3 directionVector = new Vector3(_leftRightAction.Value.ValueSingle, _upDownAction.Value.ValueSingle, _forwardBackwardAction.Value.ValueSingle);
+                if (directionVector != Vector3.Zero)
+                {
+                    float movementSpeed = (_speedupAction.Value.ValueBoolean ? 35.0f : 3.0f) * Time.DeltaTime;
 
-                directionVector = Vector3.Normalize(directionVector);
-                directionVector = _rightVector * directionVector.X + _upVector * directionVector.Y + _forwardVector * directionVector.Z;
+                    directionVector = Vector3.Normalize(directionVector);
+                    directionVector = _rightVector * directionVector.X + _upVector * directionVector.Y + _forwardVector * directionVector.Z;
 
-                _position += directionVector * movementSpeed;
-                shouldUpdateTransform = true;
+                    _position += directionVector * movementSpeed;
+                    shouldUpdateTransform = true;
+                }
             }
 
             if (shouldUpdateTransform)

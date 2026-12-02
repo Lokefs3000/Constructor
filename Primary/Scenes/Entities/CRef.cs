@@ -83,6 +83,8 @@ namespace Primary.Scenes.Entities
         public static bool operator !=(CRef<T>? left, CRef<T>? right) => !(left == right);
 
         public static implicit operator T(CRef<T> cRef) => cRef.ComponentRef;
+
+        public static readonly CRef<T> Null = new CRef<T>();
     }
 
     internal interface ICRef

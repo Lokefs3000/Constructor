@@ -24,7 +24,7 @@ namespace Primary.Scenes
             _entityManager = new Components.SceneEntityManager();
             _deserializer = new SceneDeserializer();
 
-            RegisterComponentsDefault.RegisterDefault();
+            // RegisterComponentsDefault.RegisterDefault();
         }
 
         /// <summary>Not thread-safe</summary>
@@ -61,7 +61,7 @@ namespace Primary.Scenes
                 _scenes.Clear();
             }
 
-            Scene scene = new Scene(CreateSceneId(), name, _world, _entityManager);
+            Scene scene = new Scene(CreateSceneId(), Guid.CreateVersion7(), name, _world, _entityManager);
             _scenes.Add(scene);
 
             SceneLoaded?.Invoke(scene);
@@ -82,7 +82,7 @@ namespace Primary.Scenes
                 _scenes.Clear();
             }
 
-            Scene scene = new Scene(CreateSceneId(), Path.GetFileNameWithoutExtension(path), _world, _entityManager);
+            Scene scene = new Scene(CreateSceneId(), Guid.CreateVersion7(), Path.GetFileNameWithoutExtension(path), _world, _entityManager);
             _scenes.Add(scene);
 
             using Stream? source = AssetFilesystem.OpenStream(path);
@@ -93,6 +93,28 @@ namespace Primary.Scenes
 
             SceneLoaded?.Invoke(scene);
             return scene;
+        }
+
+        /// <summary>Not thread-safe</summary>
+        public void DestroyScene(Scene scene)
+        {
+            if (_scenes.Remove(scene))
+            {
+                SceneUnloaded?.Invoke(scene);
+                scene.Dispose();
+            }
+        }
+
+        /// <summary>Not thread-safe</summary>
+        public void DestroyAllScenes()
+        {
+            for (int i = 0; i < _scenes.Count; i++)
+            {
+                SceneUnloaded?.Invoke(_scenes[i]);
+                _scenes[i].Dispose();
+            }
+
+            _scenes.Clear();
         }
 
         /// <summary>Not thread-safe</summary>

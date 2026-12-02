@@ -1,6 +1,7 @@
 ﻿using System.Collections.Frozen;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Arch.Core;
 using Hexa.NET.ImGui;
 using Primary.Assets;
 using Primary.Assets.Types;
@@ -136,8 +137,17 @@ namespace VoxelizationDemo.Editor.Windows
                                     {
                                         EntityInspectorContext entityContextLoop = (EntityInspectorContext)context;
                                         SceneEntity entity = entityContextLoop.Entity;
-                                        entity.Enabled = firstEntityEnabled;
+
+                                        if (entity.Enabled != firstEntityEnabled)
+                                        {
+                                            UndoHistory.RecordEntityEnabled(entity, firstEntityEnabled);
+                                            EditorState.MakeSceneDirty(entity.Scene);
+
+                                            entity.Enabled = firstEntityEnabled;
+                                        }
                                     }
+
+                                    UndoHistory.Flush();
                                 }
                                 ImGui.PopItemFlag();
 
@@ -152,8 +162,17 @@ namespace VoxelizationDemo.Editor.Windows
                                     {
                                         EntityInspectorContext entityContextLoop = (EntityInspectorContext)context;
                                         SceneEntity entity = entityContextLoop.Entity;
-                                        entity.Name = firstEntityName;
+
+                                        if (entity.Name != firstEntityName)
+                                        {
+                                            UndoHistory.RecordEntityName(entity, firstEntityName);
+                                            EditorState.MakeSceneDirty(entity.Scene);
+
+                                            entity.Name = firstEntityName;
+                                        }
                                     }
+
+                                    UndoHistory.Flush();
                                 }
 
                                 ImGui.Separator();
@@ -199,11 +218,16 @@ namespace VoxelizationDemo.Editor.Windows
                                                 {
                                                     foreach (InspectorContext context in _activeContext)
                                                     {
-                                                        if (context is EntityInspectorContext entityContextLoop)
+                                                        if (context is EntityInspectorContext entityContextLoop && !entityContextLoop.Entity.HasComponent(type))
                                                         {
+                                                            UndoHistory.RecordAddComponent(entityContextLoop.Entity, type);
+                                                            EditorState.MakeSceneDirty(entityContextLoop.Entity.Scene);
+
                                                             entityContextLoop.Entity.AddComponent(type);
                                                         }
                                                     }
+
+                                                    UndoHistory.Flush();
                                                 }
                                             }
 
@@ -462,7 +486,7 @@ namespace VoxelizationDemo.Editor.Windows
             }
         }
 
-        private static void ViewBuiltInTypeValue(Boundaries cursor, ROList<IInspectorValue> inspectorValues, bool hasEquality, Type type)
+        private void ViewBuiltInTypeValue(Boundaries cursor, ROList<IInspectorValue> inspectorValues, bool hasEquality, Type type)
         {
             VoxelRuntime runtime = VoxelRuntime.Instance;
             ImGuiContextPtr context = runtime.EditorManager.ContextManager.ImGuiCtx;
@@ -565,7 +589,7 @@ namespace VoxelizationDemo.Editor.Windows
             }
         }
 
-        private static unsafe void ViewBuiltInStructValue(Boundaries cursor, ROList<IInspectorValue> inspectorValues, bool hasEquality, Type type)
+        private unsafe void ViewBuiltInStructValue(Boundaries cursor, ROList<IInspectorValue> inspectorValues, bool hasEquality, Type type)
         {
             VoxelRuntime runtime = VoxelRuntime.Instance;
             ImGuiContextPtr context = runtime.EditorManager.ContextManager.ImGuiCtx;
@@ -740,7 +764,7 @@ namespace VoxelizationDemo.Editor.Windows
             }
         }
 
-        private static void DrawAssetSelector(Boundaries cursor, ROList<IInspectorValue> inspectorValues, bool hasEquality)
+        private void DrawAssetSelector(Boundaries cursor, ROList<IInspectorValue> inspectorValues, bool hasEquality)
         {
             VoxelRuntime runtime = VoxelRuntime.Instance;
             ImGuiContextPtr context = runtime.EditorManager.ContextManager.ImGuiCtx;
@@ -846,19 +870,35 @@ namespace VoxelizationDemo.Editor.Windows
             // ImGuiP.ItemSize(bb, context.Style.FramePadding.Y);
         }
 
-        private static void SetAllValueTypes<T>(ROList<IInspectorValue> inspectorValues, T value) where T : unmanaged
+        private void SetAllValueTypes<T>(ROList<IInspectorValue> inspectorValues, T value) where T : unmanaged
         {
             foreach (IInspectorValue inspectorValue in inspectorValues)
             {
                 inspectorValue.SetValueType(value);
             }
+
+            foreach (InspectorContext context in _activeContext)
+            {
+                if (context is EntityInspectorContext entityContext)
+                {
+                    EditorState.MakeSceneDirty(entityContext.Entity.Scene);
+                }
+            }
         }
 
-        private static void SetAllObjects<T>(ROList<IInspectorValue> inspectorValues, T? value) where T : class
+        private void SetAllObjects<T>(ROList<IInspectorValue> inspectorValues, T? value) where T : class
         {
             foreach (IInspectorValue inspectorValue in inspectorValues)
             {
                 inspectorValue.SetObject(value);
+            }
+
+            foreach (InspectorContext context in _activeContext)
+            {
+                if (context is EntityInspectorContext entityContext)
+                {
+                    EditorState.MakeSceneDirty(entityContext.Entity.Scene);
+                }
             }
         }
 

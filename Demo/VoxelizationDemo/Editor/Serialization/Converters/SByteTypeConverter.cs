@@ -7,14 +7,19 @@ namespace VoxelizationDemo.Editor.Serialization.Converters
 {
     internal sealed class SByteTypeConverter : TypeConverter<sbyte>
     {
-        public override void DeserializeToProperty(ref Utf8JsonReader reader, ValueSource valueSource, object boxed)
+        public override void Deserialize(ref Utf8JsonReader reader, out sbyte value)
         {
-            valueSource.Set(boxed, reader.GetSByte());
+            value = reader.GetSByte();
         }
 
-        public override void SerializeToWriter(Utf8JsonWriter writer, ValueSource valueSource, object boxed)
+        public override void Deserialize(JsonElement element, out sbyte value)
         {
-            writer.WriteNumberValue(valueSource.Get<sbyte>(boxed));
+            value = element.GetSByte();
+        }
+
+        public override void SerializeToWriter(Utf8JsonWriter writer, in sbyte value)
+        {
+            writer.WriteNumberValue(value);
         }
     }
 }

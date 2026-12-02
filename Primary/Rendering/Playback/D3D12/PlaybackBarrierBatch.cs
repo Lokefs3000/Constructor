@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
+using CommunityToolkit.Diagnostics;
 using CommunityToolkit.HighPerformance;
 using Primary.Rendering.Recording;
 using Primary.RHI;
@@ -93,6 +94,8 @@ namespace Primary.Rendering.Playback.D3D12
                 renderPlan.ResourceDescs[resourceInfo.DescriptionIndex].Type;
 
             ID3D12Resource2* resource = _executor.ResourceManager.GetResourcePointer(barrier.ResourceIndex);
+            Guard.IsFalse(resource == null);
+
             if (resourceType == FGResourceType.Buffer)
             {
                 _bufferBarriers.Add(new BufferBarrier(

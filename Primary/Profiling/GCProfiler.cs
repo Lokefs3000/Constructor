@@ -110,7 +110,10 @@ namespace Primary.Profiling
                                 _markers.PushBack(new TrackedGCMarker((byte)_lastGcStartData.Depth, _lastGcStartData.Reason, _lastGcStartData.Type, Stopwatch.GetTimestamp() - fullTime.Ticks, (int)fullTime.Ticks, Time.FrameIndex));
                             }
                             else
-                                EngLog.Core.Warning("Recieved GC {ev1} event before any start {ev2}", EventType.End, EventType.Start);
+                            {
+								// For some stupid ass reason sometimes we just get an end event without an start event???
+								// EngLog.Core.Warning("Recieved GC {ev1} event before any start {ev2}", EventType.End, EventType.Start);
+							}
 
                             _lastGcTimestamp = -1;
                             _lastGcStartTime = updateData.EndData.EndTime;

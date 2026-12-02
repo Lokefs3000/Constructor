@@ -53,11 +53,11 @@ namespace Primary.Common
             this = color;
         }
 
-        public Color(uint rgba)
+        public Color(uint rgba, bool asArgb = false)
         {
             const float ConvertTo01 = 1.0f / 255.0f;
 
-            Color32 _32 = new Color32(rgba);
+            Color32 _32 = new Color32(rgba, asArgb);
 
             R = _32.R * ConvertTo01;
             G = _32.G * ConvertTo01;
@@ -236,6 +236,12 @@ namespace Primary.Common
         public static Color Lerp(Color from, Color to, float t)
         {
             Vector128<float> v = Vector128.Lerp(from.AsVector128(), to.AsVector128(), Vector128.Create(t, t, t, t));
+            return Unsafe.ReadUnaligned<Color>(ref Unsafe.As<Vector128<float>, byte>(ref v));
+        }
+
+        public static Color BlendAlpha(Color color, Color blend)
+        {
+            Vector128<float> v = Vector128.Lerp(color.AsVector128(), blend.AsVector128(), Vector128.Create(blend.A)).WithElement(3, 1.0f);
             return Unsafe.ReadUnaligned<Color>(ref Unsafe.As<Vector128<float>, byte>(ref v));
         }
 

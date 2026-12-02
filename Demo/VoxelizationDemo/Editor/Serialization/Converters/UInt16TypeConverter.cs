@@ -7,14 +7,19 @@ namespace VoxelizationDemo.Editor.Serialization.Converters
 {
     internal sealed class UInt16TypeConverter : TypeConverter<ushort>
     {
-        public override void DeserializeToProperty(ref Utf8JsonReader reader, ValueSource valueSource, object boxed)
+        public override void Deserialize(ref Utf8JsonReader reader, out ushort value)
         {
-            valueSource.Set(boxed, reader.GetUInt16());
+            value = reader.GetUInt16();
         }
 
-        public override void SerializeToWriter(Utf8JsonWriter writer, ValueSource valueSource, object boxed)
+        public override void Deserialize(JsonElement element, out ushort value)
         {
-            writer.WriteNumberValue(valueSource.Get<ushort>(boxed));
+            value = element.GetUInt16();
+        }
+
+        public override void SerializeToWriter(Utf8JsonWriter writer, in ushort value)
+        {
+            writer.WriteNumberValue(value);
         }
     }
 }

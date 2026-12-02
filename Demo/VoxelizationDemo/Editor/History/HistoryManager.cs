@@ -1,6 +1,7 @@
 ﻿using Primary.Input;
 using Primary.Input.Devices;
 using Primary.Threading;
+using VoxelizationDemo.Editor.Input;
 
 namespace VoxelizationDemo.Editor.History
 {
@@ -11,6 +12,8 @@ namespace VoxelizationDemo.Editor.History
 
         private HistoryGroup? _currentGroup;
 
+        private readonly KeybindContext _keybinds;
+
         private bool _disposedValue;
 
         internal HistoryManager()
@@ -20,8 +23,14 @@ namespace VoxelizationDemo.Editor.History
 
             _currentGroup = null;
 
+            _keybinds = new KeybindContext();
+            _keybinds.DeclareBinding("Undo", Undo, KeyModifier.Control, KeyCode.Z);
+            _keybinds.DeclareBinding("Redo", Redo, KeyModifier.Control | KeyModifier.Shift, KeyCode.Z);
+
             InputSystem.Pointer.OnMouseReleased += (_) => ThreadHelper.ExecuteOnMainThread(Flush);
             InputSystem.Keyboard.KeyReleased += (key) => { if (key == KeyCode.Return) ThreadHelper.ExecuteOnMainThread(Flush); };
+
+            ThreadHelper.ExecuteOnMainThread(() => EditorManager.Instance.KeybindManager.FocusContext(_keybinds));
         }
 
         public void Record(IHistoryStep step)

@@ -23,22 +23,38 @@ namespace VoxelizationDemo.Editor.Input
         {
             if (_bindings.TryGetValue(key, out KeybindData[]? binds))
             {
+                KeybindData bestMatch = default;
+
+                int keysMatched = -1;
+                int modifiersMatched = -1;
+
                 foreach (KeybindData keybind in binds)
                 {
-                    if (keybind.Modifiers == KeyModifier.None || modifiers.HasAny(keybind.Modifiers))
+                    if (keybind.Keys.Count > keysMatched || int.PopCount((int)keybind.Modifiers) > modifiersMatched)
                     {
-                        foreach (KeyCode requiredKey in keybind.Keys)
+                        if (keybind.Modifiers == KeyModifier.None || modifiers.HasAny(keybind.Modifiers))
                         {
-                            if (requiredKey != key && !InputSystem.Keyboard.IsKeyDown(requiredKey))
-                                goto TryNextBind;
-                        }
+                            foreach (KeyCode requiredKey in keybind.Keys)
+                            {
+                                if (requiredKey != key && !InputSystem.Keyboard.IsKeyDown(requiredKey))
+                                    goto TryNextBind;
+                            }
 
-                        keybind.Binding();
-                        return true;
+                            bestMatch = keybind;
+
+                            keysMatched = keybind.Keys.Count;
+                            modifiersMatched = int.PopCount((int)keybind.Modifiers);
+                        }
                     }
 
                 TryNextBind:
                     continue;
+                }
+
+                if (keysMatched != -1 && modifiersMatched != -1)
+                {
+                    bestMatch.Binding();
+                    return true;
                 }
             }
 

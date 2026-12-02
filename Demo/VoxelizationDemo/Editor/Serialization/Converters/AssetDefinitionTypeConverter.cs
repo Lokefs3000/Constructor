@@ -8,35 +8,57 @@ using Primary.Serialization.Json;
 
 namespace VoxelizationDemo.Editor.Serialization.Converters
 {
-    internal sealed class AssetDefinitionTypeConverter : TypeConverter<IAssetDefinition>
+    internal sealed class AssetDefinitionTypeConverter<T> : TypeConverter<T> where T : class, IAssetDefinition
     {
-        public override void DeserializeToProperty(ref Utf8JsonReader reader, ValueSource valueSource, object boxed)
+        public override void Deserialize(ref Utf8JsonReader reader, out T? value)
         {
             if (reader.TokenType == JsonTokenType.Null)
             {
-                valueSource.Set(boxed, (IAssetDefinition?)null);
+                value = null;
             }
             else
             {
-                AssetId id = s_assetIdJsonConverter.Read(ref reader, valueSource.TargetType, JsonSerializerOptions.Default);
+                AssetId id = s_assetIdJsonConverter.Read(ref reader, typeof(T), JsonSerializerOptions.Default);
                 if (!id.IsInvalid)
                 {
-                    valueSource.Set(boxed, (IAssetDefinition?)AssetManager.LoadAsset(valueSource.TargetType, id));
+                    value = AssetManager.LoadAsset<T>(id);
+                }
+                else
+                {
+                    value = null;
                 }
             }
         }
 
-        public override void SerializeToWriter(Utf8JsonWriter writer, ValueSource valueSource, object boxed)
+        public override void Deserialize(JsonElement element, out T? value)
         {
-            IAssetDefinition? asset = valueSource.Get<IAssetDefinition>(boxed);
+            if (element.ValueKind == JsonValueKind.Null)
+            {
+                value = null;
+            }
+            else
+            {
+                AssetId id = s_assetIdJsonConverter.Read(element, typeof(T));
+                if (!id.IsInvalid)
+                {
+                    value = AssetManager.LoadAsset<T>(id);
+                }
+                else
+                {
+                    value = null;
+                }
+            }
+        }
 
-            if (asset == null)
+        public override void SerializeToWriter(Utf8JsonWriter writer, in T? value)
+        {
+            if (value == null)
             {
                 writer.WriteNullValue();
             }
             else
             {
-                s_assetIdJsonConverter.Write(writer, asset.Id, JsonSerializerOptions.Default);
+                s_assetIdJsonConverter.Write(writer, value.Id, JsonSerializerOptions.Default);
             }
         }
 

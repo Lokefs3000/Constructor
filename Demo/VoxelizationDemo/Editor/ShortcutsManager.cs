@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
+using Hexa.NET.ImGui;
 using Primary.Common;
 using Primary.Input;
 using Primary.Input.Devices;
@@ -46,6 +47,10 @@ namespace VoxelizationDemo.Editor
 
         private void OnKeyReleasedCallback(KeyCode key)
         {
+            ImGuiIOPtr io = ImGui.GetIO();
+            if (io.WantCaptureKeyboard)
+                return;
+
             KeyboardDevice keyboard = InputSystem.Keyboard;
 
             switch (key)
@@ -62,7 +67,7 @@ namespace VoxelizationDemo.Editor
                                 if (scene.Name == "Unique")
                                     continue;
 
-                                if (!sceneTracker.SceneSourcePaths.TryGetValue(scene, out string? localPath))
+                                if (!EditorState.TryGetSceneSourcePath(scene, out string? localPath))
                                 {
                                 TrySaveSceneAgain:
                                     SaveFileDialogResult result = FileDialog.SaveFile(new SaveFileDialogParams

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
+using CommunityToolkit.Diagnostics;
 using Primary.Collections.ReadOnly;
 using Primary.Common;
 using Primary.Memory;
@@ -100,7 +101,7 @@ namespace Primary.Rendering.Playback.D3D12
                     for (int i = 0; i < _resourceArrayMax; ++i)
                     {
                         ref ResourceMetadata resource = ref _resourceArray[i];
-                        if (!resource.Aliased.IsNull)
+                        if (!resource.Aliased.IsNull && resource.RHI == null)
                         {
                             resource.Aliased.Pointer->Release();
                         }
@@ -126,7 +127,7 @@ namespace Primary.Rendering.Playback.D3D12
                     }
 
                     int alignment = (int)BitOperations.RoundUpToPowerOf2(0xffff);
-                    int roundedUpSize = MemoryHelper.AlignUp(_renderPlan.RequiredResourceMemory, alignment);
+                    int roundedUpSize = MemoryHelper.AlignUp(_renderPlan.RequiredResourceMemory, alignment) + alignment;
 
                     D3D12MemAlloc.ALLOCATION_DESC allocDesc = new D3D12MemAlloc.ALLOCATION_DESC
                     {
@@ -174,7 +175,23 @@ namespace Primary.Rendering.Playback.D3D12
 
                     if (resourceInfo.ImportedResource != null)
                     {
-                        metadata = new ResourceMetadata(Ptr<ID3D12Resource2>.Null, resourceInfo.ImportedResource);
+                        ID3D12Resource2* rhiResource = null;
+                        if (resourceInfo.ImportedResource is D3D12RHIBuffer buffer)
+                        {
+                            rhiResource = buffer.GetRealAsNative()->Resource;
+                        }
+                        else if (resourceInfo.ImportedResource is D3D12RHITexture texture)
+                        {
+                            rhiResource = texture.GetRealAsNative()->Resource;
+                        }
+                        else if (resourceInfo.ImportedResource is D3D12RHISwapChainBackbuffer swapChainBackBuffer)
+                        {
+                            Guard.IsEqualTo(swapChainBackBuffer.BufferIndex, swapChainBackBuffer.SwapChain.CurrentBackbufferIndex);
+                            rhiResource = swapChainBackBuffer.GetRealAsNative()->Resource;
+                        }
+
+                        Guard.IsTrue(rhiResource != null);
+                        metadata = new ResourceMetadata(rhiResource, resourceInfo.ImportedResource);
                     }
                     else
                     {
@@ -313,11 +330,7 @@ namespace Primary.Rendering.Playback.D3D12
             int index = _renderPlan.ResourceIndices[resourceIndex];
 
             ref ResourceMetadata metadata = ref _resourceArray[index];
-            return metadata.RHI != null ?
-                (metadata.RHI is D3D12RHIBuffer buffer ?
-                    ((D3D12RHIBufferNative*)buffer.GetAsNative())->Resource :
-                    ((D3D12RHITextureNative*)Unsafe.As<D3D12RHITexture>(metadata.RHI).GetAsNative())->Resource) :
-                metadata.Aliased.Pointer;
+            return metadata.Aliased;
         }
 
         internal ID3D12Resource2* GetResourcePointer(ResourceCmdData resourceData) => GetResourcePointer(resourceData.Index);

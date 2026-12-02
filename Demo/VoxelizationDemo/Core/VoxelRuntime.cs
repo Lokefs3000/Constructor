@@ -7,6 +7,7 @@ using System.Text;
 using Primary;
 using Primary.Common;
 using Primary.Components;
+using Primary.Console;
 using Primary.Input;
 using Primary.Mathematics;
 using Primary.Profiling;
@@ -53,6 +54,8 @@ namespace VoxelizationDemo.Core
             _editorManager = new EditorManager();
 
             _scriptContext = _scriptingManager.CreateContext("User");
+
+            ConsoleManager.Register<ProceduralConsole>(null);
         }
 
         public override void Dispose()
@@ -69,8 +72,11 @@ namespace VoxelizationDemo.Core
 
             _renderingManager.InstallRenderStage(new WorldRenderStage());
 
+            _scriptingManager.TypeLoader.LoadTypesOnAssembly(typeof(Engine).Assembly);
             _scriptingManager.TypeLoader.LoadTypesOnAssembly(typeof(VoxelRuntime).Assembly);
             _scriptContext.LoadAssembly(FilesystemManager.GetFullPath("Library/Binary/Game.dll")!);
+
+            SceneEntityManager.Instance.RebuildDependencyGraph();
 
             // {
             //     SceneEntityManager.Instance.RegisterComponent<PointLight>();
@@ -82,28 +88,62 @@ namespace VoxelizationDemo.Core
 
             while (!window.IsClosed)
             {
-                _time.BeginNewFrame();
-                _profilingManager.StartProfilingForFrame();
-
-                _assetPipeline.HandleUpdates();
-                _inspectorManager.UpdateContexts();
-
-                _editorManager.Update();
-
-                _sceneManager.UpdateScenes();
-                _threadHelper.ExecutePendingTasks();
-                _assetManager.UpdateAssets();
-
-                _scriptingManager.ProcessPendingScripts();
-
-                _inputSystem.UpdatePending();
-                _eventManager.PollEvents();
-
-                _systemManager.RunSystems();
-
-                _imguiManager.UpdateAndRender();
-                _renderingManager.Render();
+                switch (_state)
+                {
+                    case RuntimeState.Editor: MainLoopEditor(); break;
+                    case RuntimeState.Running: MainLoopRunning(); break;
+                }
             }
+        }
+
+        private void MainLoopEditor()
+        {
+            _time.BeginNewFrame();
+            _profilingManager.StartProfilingForFrame();
+
+            _assetPipeline.HandleUpdates();
+            _inspectorManager.UpdateContexts();
+
+            _editorManager.Update();
+
+            _sceneManager.UpdateScenes();
+            _threadHelper.ExecutePendingTasks();
+            _assetManager.UpdateAssets();
+
+            _scriptingManager.ProcessPendingScripts();
+
+            _inputSystem.UpdatePending();
+            _eventManager.PollEvents();
+
+            _systemManager.RunSystems();
+
+            _imguiManager.UpdateAndRender();
+            _renderingManager.Render();
+        }
+
+        private void MainLoopRunning()
+        {
+            _time.BeginNewFrame();
+            _profilingManager.StartProfilingForFrame();
+
+            _assetPipeline.HandleUpdates();
+            _inspectorManager.UpdateContexts();
+
+            _editorManager.Update();
+
+            _sceneManager.UpdateScenes();
+            _threadHelper.ExecutePendingTasks();
+            _assetManager.UpdateAssets();
+
+            _scriptingManager.ProcessPendingScripts();
+
+            _inputSystem.UpdatePending();
+            _eventManager.PollEvents();
+
+            _systemManager.RunSystems();
+
+            _imguiManager.UpdateAndRender();
+            _renderingManager.Render();
         }
 
         protected override void PreInitialization()

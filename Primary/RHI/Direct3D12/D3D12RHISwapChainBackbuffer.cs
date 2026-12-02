@@ -95,8 +95,9 @@ namespace Primary.RHI.Direct3D12
             _nativeRep->Base.Description = _description;
         }
 
-        public override unsafe RHITextureNative* GetAsNative() => (RHITextureNative*)_nativeRep;
-        public override unsafe RHIResourceNative* GetBaseAsNative() => (RHIResourceNative*)_nativeRep;
+        public D3D12RHITextureNative* GetRealAsNative() => _nativeRep;
+        public override RHITextureNative* GetAsNative() => (RHITextureNative*)_nativeRep;
+        public override RHIResourceNative* GetBaseAsNative() => (RHIResourceNative*)_nativeRep;
 
         public override RHIResourceType Type => RHIResourceType.Texture;
 

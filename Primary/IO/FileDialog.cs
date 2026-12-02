@@ -111,7 +111,19 @@ namespace Primary.IO
                                     CoFreeString(ptr);
                                 }
 
-                                HRESULT hr = rootDialog->Show(window == null ? HWND.NULL : (HWND)window.NativeWindowHandle);
+                                // So the blocking SINGLE THREADED method breaks because it blocks the application from running a message loop???
+                                // TODO: un-fuck whatever the hell is happing
+
+                                Task<HRESULT> hrTask = Task.Factory.StartNew(() => rootDialog->Show(window == null ? HWND.NULL : (HWND)window.NativeWindowHandle));
+                                while (!hrTask.IsCompleted)
+                                {
+                                    MSG msg = default;
+                                    Windows.GetMessage(&msg, HWND.NULL, 0, 0);
+                                    Windows.TranslateMessage(&msg);
+                                    Windows.DispatchMessage(&msg);
+                                }
+
+                                HRESULT hr = hrTask.Result;
                                 if (hr.SUCCEEDED)
                                 {
                                     defaultRet = callback(pfd.Pointer);

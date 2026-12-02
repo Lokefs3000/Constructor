@@ -261,6 +261,7 @@ namespace Primary.RHI.Direct3D12
             _description.WindowSize = newSize;
             _nativeRep->Base.Description.WindowSize = newSize;
 
+            _activeBufferIndex = (int)_swapChain.GetCurrentBackBufferIndex();
             _nativeRep->ActiveBufferIndex = (int)_swapChain.GetCurrentBackBufferIndex();
         }
 
@@ -274,7 +275,7 @@ namespace Primary.RHI.Direct3D12
         public bool HasPendingResize => _pendingResize.HasValue;
 
         public override ReadOnlySpan<RHISwapChainBackbuffer> Backbuffers => _backbuffers.AsSpan();
-        public override int CurrentBackbufferIndex => _activeBufferIndex;
+        public override int CurrentBackbufferIndex => (int)_swapChain.GetCurrentBackBufferIndex();
 
         public override unsafe RHISwapChainNative* GetAsNative() => (RHISwapChainNative*)_nativeRep;
     }

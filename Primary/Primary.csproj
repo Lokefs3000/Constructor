@@ -27,7 +27,6 @@
 	  <None Remove="Rendering\Ancient\**" />
 	</ItemGroup>
 	<ItemGroup>
-		<Compile Remove="Components\CRef.Transform.cs" />
 		<Compile Remove="Scenes\SceneEntityManager.cs" />
 	</ItemGroup>
 	<ItemGroup>
@@ -48,7 +47,6 @@
 		<Folder Include="Expression\" />
 	</ItemGroup>
 	<ItemGroup>
-		<None Include="Components\CRef.Transform.cs" />
 		<None Include="Scenes\SceneEntityManager.cs" />
 	</ItemGroup>
 	<ItemGroup>

@@ -8,8 +8,14 @@ namespace VoxelizationDemo.Editor.Serialization.Converters
 {
     internal sealed class Vector3TypeConverter : TypeConverter<Vector3>
     {
-        public override void DeserializeToProperty(ref Utf8JsonReader reader, ValueSource valueSource, object boxed)
+        public override void Deserialize(ref Utf8JsonReader reader, out Vector3 value)
         {
+            if (reader.TokenType == JsonTokenType.Number)
+            {
+                value = new Vector3(reader.GetSingle());
+                return;
+            }
+
             if (reader.TokenType != JsonTokenType.StartArray)
                 throw new JsonException("Expected start array");
 
@@ -24,18 +30,43 @@ namespace VoxelizationDemo.Editor.Serialization.Converters
             if (reader.TokenType != JsonTokenType.EndArray)
                 throw new JsonException("Expected end array");
 
-            valueSource.Set(boxed, v);
+            value = v;
         }
 
-        public override void SerializeToWriter(Utf8JsonWriter writer, ValueSource valueSource, object boxed)
+        public override void Deserialize(JsonElement element, out Vector3 value)
         {
-            Vector3 value = valueSource.Get<Vector3>(boxed);
+            if (element.ValueKind == JsonValueKind.Number)
+            {
+                value = new Vector3(element.GetSingle());
+                return;
+            }
 
-            writer.WriteStartArray();
-            writer.WriteNumberValue(value.X);
-            writer.WriteNumberValue(value.Y);
-            writer.WriteNumberValue(value.Z);
-            writer.WriteEndArray();
+            if (element.ValueKind != JsonValueKind.Array)
+                throw new JsonException("Expected start array");
+
+            Vector3 v = default;
+            for (int i = 0; i < 3; ++i)
+            {
+                v[i] = element[i].GetSingle();
+            }
+
+            value = v;
+        }
+
+        public override void SerializeToWriter(Utf8JsonWriter writer, in Vector3 value)
+        {
+            if (Vector3.All(value, value.X))
+            {
+                writer.WriteNumberValue(value.X);
+            }
+            else
+            {
+                writer.WriteStartArray();
+                writer.WriteNumberValue(value.X);
+                writer.WriteNumberValue(value.Y);
+                writer.WriteNumberValue(value.Z);
+                writer.WriteEndArray();
+            }
         }
     }
 }

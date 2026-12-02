@@ -199,6 +199,21 @@ namespace Primary.Scenes
             }
         }
 
+        public readonly bool SelfActive
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get
+            {
+                if (IsNull)
+                    throw new NullReferenceException();
+#if DEBUG
+                if (!_entity.Has<EntityEnabled>())
+                    throw new NullReferenceException();
+#endif
+                return _entity.Get<EntityEnabled>().SelfActive;
+            }
+        }
+
         public readonly string Name
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]

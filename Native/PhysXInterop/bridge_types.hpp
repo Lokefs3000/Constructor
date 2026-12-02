@@ -33,7 +33,8 @@ OPAQUE_CLASS(PxRefCounted, PxBase);
 OPAQUE_CLASS(PxActor, PxBase);
 OPAQUE_CLASS(PxRigidActor, PxActor);
 OPAQUE_CLASS(PxRigidStatic, PxRigidActor);
-OPAQUE_CLASS(PxRigidDynamic, PxRigidActor);
+OPAQUE_CLASS(PxRigidBody, PxRigidActor);
+OPAQUE_CLASS(PxRigidDynamic, PxRigidBody);
 OPAQUE_CLASS(PxPruningStructure);
 OPAQUE_CLASS(PxBaseMaterial, PxRefCounted);
 OPAQUE_CLASS(PxMaterial, PxBaseMaterial);
@@ -69,6 +70,8 @@ OPAQUE_CLASS(PxOverlapCallback);
 OPAQUE_CLASS(PxRaycastCallback);
 OPAQUE_CLASS(PxSweepCallback);
 OPAQUE_CLASS(PxQueryFilterCallback);
+
+OPAQUE_CLASS(PxRigidBodyExt);
 
 typedef int8_t CPxI8;
 typedef uint8_t CPxU8;
@@ -419,6 +422,30 @@ enum class CPxQueryFlag : CPxU16
 	eNO_BLOCK = 1 << 5,
 	eBATCH_QUERY_LEGACY_BEHAVIOUR = 1 << 6,
 	eDISABLE_HARDCODED_FILTER = 1 << 6,
+	eRESERVED = 1 << 15
+};
+
+enum class CPxForceMode
+{
+	eFORCE,
+	eIMPULSE,
+	eVELOCITY_CHANGE,
+	eACCELERATION
+};
+
+enum class CPxRigidBodyFlag : CPxU16
+{
+	eKINEMATIC = 1 << 0,
+	eUSE_KINEMATIC_TARGET_FOR_SCENE_QUERIES = 1 << 1,
+	eENABLE_CCD = 1 << 2,
+	eENABLE_CCD_FRICTION = 1 << 3,
+	eENABLE_SPECULATIVE_CCD = 1 << 4,
+	eENABLE_POSE_INTEGRATION_PREVIEW = 1 << 5,
+	eENABLE_CCD_MAX_CONTACT_IMPULSE = 1 << 6,
+	eRETAIN_ACCELERATIONS = 1 << 7,
+	eFORCE_KINE_KINE_NOTIFICATIONS = 1 << 8,
+	eFORCE_STATIC_KINE_NOTIFICATIONS = 1 << 9,
+	eENABLE_GYROSCOPIC_FORCES = 1 << 10,
 	eRESERVED = 1 << 15
 };
 
@@ -817,4 +844,16 @@ struct CPxQueryCache
 	CPxShape* shape;
 	CPxRigidActor* actor;
 	CPxU32 faceIndex;
+};
+
+struct CPxNodeIndex_IDs
+{
+	CPxU32 mID;
+	CPxU32 mLinkID;
+};
+
+union CPxNodeIndex
+{
+	CPxNodeIndex_IDs mIDs;
+	CPxU64 mInd;
 };

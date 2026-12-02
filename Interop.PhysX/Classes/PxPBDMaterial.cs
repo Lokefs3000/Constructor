@@ -11,21 +11,21 @@ namespace Interop.PhysX
        // public static implicit operator PxRefCounted*(PxBaseMaterial* value) => (PxRefCounted*)value;
        // public static explicit operator PxBaseMaterial*(PxRefCounted* value) => (PxBaseMaterial*)value;
 
-        /// <inheritdoc cref="PhysXInterop.PxRefCounted_release()" />
+        /// <inheritdoc cref="PhysXInterop.PxRefCounted_release(PxRefCounted*)" />
         public void release()
         {
             PxRefCounted* @this = (PxRefCounted*)Unsafe.AsPointer(ref Unsafe.AsRef<PxPBDMaterial>(ref this));
             PhysXInterop.PxRefCounted_release(@this);
         }
 
-        /// <inheritdoc cref="PhysXInterop.PxRefCounted_getReferenceCount()" />
+        /// <inheritdoc cref="PhysXInterop.PxRefCounted_getReferenceCount(PxRefCounted*)" />
         public uint getReferenceCount()
         {
             PxRefCounted* @this = (PxRefCounted*)Unsafe.AsPointer(ref Unsafe.AsRef<PxPBDMaterial>(ref this));
             return PhysXInterop.PxRefCounted_getReferenceCount(@this);
         }
 
-        /// <inheritdoc cref="PhysXInterop.PxRefCounted_acquireReference()" />
+        /// <inheritdoc cref="PhysXInterop.PxRefCounted_acquireReference(PxRefCounted*)" />
         public void acquireReference()
         {
             PxRefCounted* @this = (PxRefCounted*)Unsafe.AsPointer(ref Unsafe.AsRef<PxPBDMaterial>(ref this));
@@ -35,42 +35,42 @@ namespace Interop.PhysX
        // public static implicit operator PxBase*(PxRefCounted* value) => (PxBase*)value;
        // public static explicit operator PxRefCounted*(PxBase* value) => (PxRefCounted*)value;
 
-        /// <inheritdoc cref="PhysXInterop.PxBase_getConcreteTypeName()" />
+        /// <inheritdoc cref="PhysXInterop.PxBase_getConcreteTypeName(PxBase*)" />
         public byte* getConcreteTypeName()
         {
             PxBase* @this = (PxBase*)Unsafe.AsPointer(ref Unsafe.AsRef<PxPBDMaterial>(ref this));
             return PhysXInterop.PxBase_getConcreteTypeName(@this);
         }
 
-        /// <inheritdoc cref="PhysXInterop.PxBase_getConcreteType()" />
+        /// <inheritdoc cref="PhysXInterop.PxBase_getConcreteType(PxBase*)" />
         public PxType getConcreteType()
         {
             PxBase* @this = (PxBase*)Unsafe.AsPointer(ref Unsafe.AsRef<PxPBDMaterial>(ref this));
             return PhysXInterop.PxBase_getConcreteType(@this);
         }
 
-        /// <inheritdoc cref="PhysXInterop.PxBase_setBaseFlag(PxBaseFlagbool)" />
+        /// <inheritdoc cref="PhysXInterop.PxBase_setBaseFlag(PxBase*, PxBaseFlagbool)" />
         public void setBaseFlag(PxBaseFlag flag, bool value)
         {
             PxBase* @this = (PxBase*)Unsafe.AsPointer(ref Unsafe.AsRef<PxPBDMaterial>(ref this));
             PhysXInterop.PxBase_setBaseFlag(@this, flag, value);
         }
 
-        /// <inheritdoc cref="PhysXInterop.PxBase_setBaseFlags(PxBaseFlag)" />
+        /// <inheritdoc cref="PhysXInterop.PxBase_setBaseFlags(PxBase*, PxBaseFlag)" />
         public void setBaseFlags(PxBaseFlag inFlags)
         {
             PxBase* @this = (PxBase*)Unsafe.AsPointer(ref Unsafe.AsRef<PxPBDMaterial>(ref this));
             PhysXInterop.PxBase_setBaseFlags(@this, inFlags);
         }
 
-        /// <inheritdoc cref="PhysXInterop.PxBase_getBaseFlags()" />
+        /// <inheritdoc cref="PhysXInterop.PxBase_getBaseFlags(PxBase*)" />
         public PxBaseFlag getBaseFlags()
         {
             PxBase* @this = (PxBase*)Unsafe.AsPointer(ref Unsafe.AsRef<PxPBDMaterial>(ref this));
             return PhysXInterop.PxBase_getBaseFlags(@this);
         }
 
-        /// <inheritdoc cref="PhysXInterop.PxBase_isReleasable()" />
+        /// <inheritdoc cref="PhysXInterop.PxBase_isReleasable(PxBase*)" />
         public bool isReleasable()
         {
             PxBase* @this = (PxBase*)Unsafe.AsPointer(ref Unsafe.AsRef<PxPBDMaterial>(ref this));

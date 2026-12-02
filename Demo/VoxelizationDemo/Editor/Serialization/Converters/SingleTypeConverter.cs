@@ -7,14 +7,19 @@ namespace VoxelizationDemo.Editor.Serialization.Converters
 {
     internal sealed class SingleTypeConverter : TypeConverter<float>
     {
-        public override void DeserializeToProperty(ref Utf8JsonReader reader, ValueSource valueSource, object boxed)
+        public override void Deserialize(ref Utf8JsonReader reader, out float value)
         {
-            valueSource.Set(boxed, reader.GetSingle());
+            value = reader.GetSingle();
         }
 
-        public override void SerializeToWriter(Utf8JsonWriter writer, ValueSource valueSource, object boxed)
+        public override void Deserialize(JsonElement element, out float value)
         {
-            writer.WriteNumberValue(valueSource.Get<float>(boxed));
+            value = element.GetSingle();
+        }
+
+        public override void SerializeToWriter(Utf8JsonWriter writer, in float value)
+        {
+            writer.WriteNumberValue(value);
         }
     }
 }

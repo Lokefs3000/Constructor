@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Text;
+using CommunityToolkit.HighPerformance;
 using Primary.Collections.Display;
 
 namespace Primary.Collections
@@ -34,25 +35,47 @@ namespace Primary.Collections
             _end = 0;
         }
 
-        public void ResizeCapacity(int newCapacity)
+        public void EnsureCapacity(int newCapacity)
         {
-            if (_array.Length == newCapacity)
+            if (_array.Length < newCapacity)
             {
-                // clear even if nothing happens
-                if (RuntimeHelpers.IsReferenceOrContainsReferences<T>())
-                    Array.Clear(_array);
+                int actualNewCapacity = Math.Max(_array.Length * 2, 16);
+                while (actualNewCapacity < newCapacity) actualNewCapacity *= 2;
+
+                int offsetToMiddle = actualNewCapacity / 2;
+
+                int startOffset = offsetToMiddle - _size / 2;
+
+                T[] newArray = new T[actualNewCapacity];
+                if (_size > 0)
+                {
+                    if (_end < _start)
+                    {
+                        Array.Copy(_array, _start, newArray, startOffset, _array.Length - _start);
+
+                        if (_end > 0)
+                        {
+                            Array.Copy(_array, 0, newArray, startOffset + (_array.Length - _start), _end + 1);
+                        }
+                    }
+                    else if (_end == _start)
+                    {
+                        Array.Copy(_array, _start, newArray, startOffset, _array.Length - _start);
+                        Array.Copy(_array, 0, newArray, startOffset - _end, _array.Length - _start);
+                    }
+                    else
+                    {
+                        Array.Copy(_array, _start, newArray, startOffset, _size);
+                    }
+
+                    _start = startOffset;
+                    _end = _start + _size;
+                }
+
+                _array = newArray;
+
+                ++_version;
             }
-            else
-            {
-                _array = newCapacity == 0 ? Array.Empty<T>() : new T[newCapacity];
-            }
-
-            _size = 0;
-
-            _start = 0;
-            _end = 0;
-
-            ++_version;
         }
 
         public void Clear()
@@ -187,19 +210,12 @@ namespace Primary.Collections
         public IEnumerator<T> GetEnumerator() => new Enumerator(this);
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        public T this[int index]
+        public ref T this[int index]
         {
             get
             {
                 ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)_size);
-                return _array[GetInternalIndex(index)];
-            }
-            set
-            {
-                ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)index, (uint)_size);
-
-                _array[GetInternalIndex(index)] = value;
-                ++_version;
+                return ref _array.DangerousGetReferenceAt(GetInternalIndex(index));
             }
         }
 

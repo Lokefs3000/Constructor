@@ -7,14 +7,19 @@ namespace VoxelizationDemo.Editor.Serialization.Converters
 {
     internal sealed class UInt64TypeConverter : TypeConverter<ulong>
     {
-        public override void DeserializeToProperty(ref Utf8JsonReader reader, ValueSource valueSource, object boxed)
+        public override void Deserialize(ref Utf8JsonReader reader, out ulong value)
         {
-            valueSource.Set(boxed, reader.GetUInt64());
+            value = reader.GetUInt64();
         }
 
-        public override void SerializeToWriter(Utf8JsonWriter writer, ValueSource valueSource, object boxed)
+        public override void Deserialize(JsonElement element, out ulong value)
         {
-            writer.WriteNumberValue(valueSource.Get<ulong>(boxed));
+            value = element.GetUInt64();
+        }
+
+        public override void SerializeToWriter(Utf8JsonWriter writer, in ulong value)
+        {
+            writer.WriteNumberValue(value);
         }
     }
 }

@@ -6,9 +6,11 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Reflection;
 using System.Text;
+using Primary.Assets;
 using Primary.Assets.Types;
 using Primary.Collections;
 using Primary.Common;
+using VoxelizationDemo.Assets;
 using VoxelizationDemo.Editor.Serialization.Converters;
 
 namespace VoxelizationDemo.Editor.Serialization
@@ -45,6 +47,17 @@ namespace VoxelizationDemo.Editor.Serialization
         internal bool TryGetConverter(Type type, [NotNullWhen(true)] out ITypeConverter? typeConverter)
         {
             return (typeConverter = _entries.GetOrAdd(type, CreateEntry)) != null;
+        }
+
+        internal bool TryGetConverter<T>([NotNullWhen(true)] out TypeConverter<T>? typeConverter)
+        {
+            typeConverter = null;
+            if (TryGetConverter(typeof(T), out ITypeConverter? converter))
+            {
+                typeConverter = converter as TypeConverter<T>;
+            }
+
+            return typeConverter != null;
         }
 
         private ITypeConverter? CreateEntry(Type type)
@@ -109,7 +122,15 @@ namespace VoxelizationDemo.Editor.Serialization
 
             { typeof(string), typeof(StringTypeConverter) },
 
-            { typeof(BaseAssetDefinition), typeof(AssetDefinitionTypeConverter) }
+            { typeof(ComputeShaderAsset), typeof(AssetDefinitionTypeConverter<ComputeShaderAsset>) },
+            { typeof(MaterialAsset), typeof(AssetDefinitionTypeConverter<MaterialAsset>) },
+            { typeof(MeshAsset), typeof(AssetDefinitionTypeConverter<MeshAsset>) },
+            { typeof(ModelAsset), typeof(AssetDefinitionTypeConverter<ModelAsset>) },
+            { typeof(ShaderAsset), typeof(AssetDefinitionTypeConverter<ShaderAsset>) },
+            { typeof(ShaderSetAsset), typeof(AssetDefinitionTypeConverter<ShaderSetAsset>) },
+            { typeof(TextureAsset), typeof(AssetDefinitionTypeConverter<TextureAsset>) },
+            { typeof(TextureAtlasAsset), typeof(AssetDefinitionTypeConverter<TextureAtlasAsset>) },
+            { typeof(EffectVolumeAsset), typeof(AssetDefinitionTypeConverter<EffectVolumeAsset>) }
         }.ToFrozenDictionary();
     }
 }

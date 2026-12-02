@@ -20,6 +20,7 @@ using Primary.Services;
 using Primary.Threading;
 using Primary.Utility;
 using Primary.Windowing;
+using Primary.Rendering.Configuration;
 
 namespace Primary.Rendering
 {
@@ -107,6 +108,7 @@ namespace Primary.Rendering
             _debugManager.TrySetupAfterRenderInit(this);
 
             ConsoleManager.Register(_frameGraph.Options);
+            ConsoleManager.Register(_batchingManager.Options);
         }
 
         protected virtual void Dispose(bool disposing)
@@ -115,7 +117,8 @@ namespace Primary.Rendering
             {
                 if (disposing)
                 {
-                    ConsoleManager.Unregister(_frameGraph.Options);
+                    ConsoleManager.Unregister<FrameGraph>();
+                    ConsoleManager.Unregister<BatchingGlobalOptions>();
 
                     if (!_currentPlaybackJob.HasCompleted)
                         _currentPlaybackJob.WaitForCompletion();
@@ -233,10 +236,27 @@ namespace Primary.Rendering
                 {
                     if (!_currentPlaybackJob.HasCompleted)
                         _currentPlaybackJob.WaitForCompletion();
-                    _currentPlaybackJob = _playbackDevice.ExecuteRenderPlan(renderPlan);
 
-                    if (!_frameGraph.Options.AllowMultithreadedPlayback)
-                        _currentPlaybackJob.WaitForCompletion();
+                    if (_frameGraph.Options.AllowMultithreadedPlayback)
+                    {
+                        _currentPlaybackJob = _playbackDevice.ExecuteRenderPlan(renderPlan);
+
+                        throw new NotSupportedException();
+                    }
+                    else
+                    {
+                        _currentPlaybackJob = JobHandle.Completed;
+                        _playbackDevice.ExecuteRenderPlan(renderPlan)
+                            .WaitForCompletion();
+
+                        using (new ProfilingScope("Present"))
+                        {
+                            foreach (RHISwapChain swapChain in renderPlan.SwapChains)
+                            {
+                                swapChain.Present();
+                            }
+                        }
+                    }
                 }
 
                 _globalsManager.CleanupTransitional();

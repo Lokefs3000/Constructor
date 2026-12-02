@@ -168,7 +168,7 @@ namespace Primary.Collections
 
         public bool Contains(T item)
         {
-            return _array.Contains(item);
+            return _array.AsSpan(0, _count).Contains(item);
         }
 
         public void CopyTo(T[] array, int arrayIndex)

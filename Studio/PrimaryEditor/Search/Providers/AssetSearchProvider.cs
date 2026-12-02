@@ -1,12 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-using System.Text;
-using Primary.Assets.Types;
+﻿using System.Runtime.InteropServices;
 using Primary.Collections;
-using Primary.Threading;
 using PrimaryEditor.Assets;
-using PrimaryEditor.Assets.Importers;
 using PrimaryEditor.Search.Database;
 using PrimaryEditor.Search.Items;
 
@@ -23,7 +17,7 @@ namespace PrimaryEditor.Search.Providers
             _stringMatchers = new Dictionary<Type, StringMatcher>();
 
             manager.RegisterItemPool(_pool);
-
+            
             AssetPipeline? pipeline = AssetPipeline.Instance;
             if (pipeline != null)
             {
@@ -120,6 +114,7 @@ namespace PrimaryEditor.Search.Providers
                 return;
             }
 
+            queryTerm = queryTerm.ToLower();
             foreach (var (type, matcher) in _stringMatchers)
             {
                 if (!isSearchLimited || query.Parameters.Contains(type))

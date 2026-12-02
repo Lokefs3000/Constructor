@@ -27,6 +27,7 @@ namespace PrimaryEditor.Assets.Filesystem
 
         internal ContentFilesystem(AssetPipeline pipeline, string workingDirectory, string namespaceKey)
         {
+            workingDirectory = Path.GetFullPath(workingDirectory);
             if (Path.DirectorySeparatorChar == '\\')
                 workingDirectory = workingDirectory.Replace('/', '\\');
             else
@@ -380,7 +381,7 @@ namespace PrimaryEditor.Assets.Filesystem
         public bool AreFileUpdatesAvailable => _currentPendingFileEvents.Count > 0 && !_isLockCurrentlyActive;
         public bool IsWithinTimeoutPeriod => DateTime.Now < _lastEventTime + TimeoutDuration;
 
-        public static readonly ConsoleVar<TimeSpan> TimeoutDuration = new ConsoleVar<TimeSpan>(TimeSpan.FromSeconds(0.3));
+        public static readonly TimeSpan TimeoutDuration = TimeSpan.FromSeconds(0.3);
     }
 
     public readonly record struct FileEvent(string LocalFilePath, string? NewLocalFilePath, FileEventType EventType, bool IsDirectory);

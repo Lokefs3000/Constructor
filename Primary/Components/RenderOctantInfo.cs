@@ -6,7 +6,7 @@ namespace Primary.Components
 {
     [Component, DontSerializeComponent]
     [InspectorHidden]
-    internal struct RenderOctantInfo : IComponent
+    public struct RenderOctantInfo : IComponent
     {
         public RenderGridChunk? Chunk;
         public int RenderableId;

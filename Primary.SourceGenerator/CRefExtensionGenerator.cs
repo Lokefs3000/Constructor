@@ -213,7 +213,53 @@ namespace Primary.SourceGenerator
             }
         }
 
-        private static string GetFullTypeName(ITypeSymbol typeSymbol) => $"{typeSymbol.ContainingNamespace}.{typeSymbol.Name}";
+        public static string GetFullTypeName(ITypeSymbol typeSymbol)
+        {
+            using RentedList<char> builtString = new RentedList<char>();
+
+            {
+                using RentedList<INamespaceSymbol> namespaces = new RentedList<INamespaceSymbol>();
+
+                INamespaceSymbol? namespaceSymbol = typeSymbol.ContainingNamespace;
+                do
+                {
+                    namespaces.Add(namespaceSymbol);
+                } while ((namespaceSymbol = namespaceSymbol.ContainingNamespace) != null);
+
+                for (int i = namespaces.Count - 1; i >= 0; i--)
+                {
+                    if (!string.IsNullOrEmpty(namespaces[i].Name))
+                    {
+                        builtString.AddRange(namespaces[i].Name);
+                        builtString.Add('.');
+                    }
+                }
+            }
+
+            builtString.AddRange(typeSymbol.Name);
+
+            if (typeSymbol is INamedTypeSymbol namedTypeSymbol)
+            {
+                if (namedTypeSymbol.IsGenericType)
+                {
+                    ImmutableArray<ITypeSymbol> typeArguments = namedTypeSymbol.TypeArguments;
+
+                    builtString.Add('<');
+                    for (int i = 0; i < typeArguments.Length; ++i)
+                    {
+                        builtString.AddRange(GetFullTypeName(typeArguments[i]));
+
+                        if (i < typeArguments.Length - 1)
+                        {
+                            builtString.AddRange(", ");
+                        }
+                    }
+                    builtString.Add('>');
+                }
+            }
+
+            return builtString.AsSpan().ToString();
+        }
 
         private readonly record struct CRefExtensionSource
         {
@@ -242,8 +288,8 @@ namespace Primary.SourceGenerator
             {
                 FullTypeName = fullTypeName;
                 PublicName = publicName;
-                Setter = (access & AccessCapabilities.Read) > 0 ? modifiers : null;
-                Getter = (access & AccessCapabilities.Write) > 0 ? modifiers : null;
+                Setter = (access & AccessCapabilities.Write) > 0 ? modifiers : null;
+                Getter = (access & AccessCapabilities.Read) > 0 ? modifiers : null;
             }
 
             public CRefField(string fullTypeName, string propertyPath, AccesibilityModifier? read, AccesibilityModifier? write)

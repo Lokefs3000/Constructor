@@ -46,6 +46,7 @@ namespace Primary.Components
         internal bool IsDirty { get => _isDirty; set => _isDirty = value; }
     }
 
+    [Component]
     [ComponentUsage(CanBeAdded: false), DontSerializeComponent]
     [InspectorHidden]
     public record struct CameraProjectionData : IComponent

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Primary.Collections;
+using Primary.Collections.ReadOnly;
 
 namespace Primary.Logging
 {
@@ -10,7 +11,7 @@ namespace Primary.Logging
     {
         private readonly int _maxMemoryUsage;
 
-        private DynamicCircularBuffer<LogMessage> _log;
+        private CircularBuffer<LogMessage> _log;
         private int _logMemoryUsage;
 
         private Lock _lock;
@@ -21,7 +22,7 @@ namespace Primary.Logging
 
             _maxMemoryUsage = AppArguments.GetValueOrDefault("logbook-max-size", DefaultLogbookCapacity);
 
-            _log = new DynamicCircularBuffer<LogMessage>(32);
+            _log = new CircularBuffer<LogMessage>(32);
             _logMemoryUsage = 0;
 
             _lock = new Lock();
@@ -33,6 +34,7 @@ namespace Primary.Logging
 
             using (_lock.EnterScope())
             {
+                int popCount = 0;
                 if (_logMemoryUsage + logSize > _maxMemoryUsage)
                 {
                     if (_log.IsEmpty)
@@ -42,13 +44,31 @@ namespace Primary.Logging
                     {
                         LogMessage message = _log.PopFront();
                         _logMemoryUsage -= message.ByteSize;
+
+                        ++popCount;
                     } while (_logMemoryUsage + logSize > _maxMemoryUsage);
+                }
+
+                if (_log.Count >= _log.Capacity)
+                {
+                    _log.EnsureCapacity(_log.Capacity * 2);
                 }
 
                 _log.PushBack(new LogMessage(logMessage, logException, logSize));
                 _logMemoryUsage += logSize;
+
+                OnLogMessage?.Invoke(logMessage, logException, popCount);
             }
         }
+
+        public Lock.Scope GetLogMessagesScope() => _lock.EnterScope();
+
+        public ROCircularBuffer<LogMessage> Messages => _log;
+
+        public int MaxMemoryUsage => _maxMemoryUsage;
+        public int CurrentMemoryUsage => _logMemoryUsage;
+
+        public event Action<string, Exception?, int>? OnLogMessage;
 
         internal static void LogNewMessage(string logMessage, Exception? logException)
         {
@@ -57,6 +77,8 @@ namespace Primary.Logging
         }
 
         private static bool s_isLogbookEnabled;
+
+        public static bool IsLogbookEnabled => s_isLogbookEnabled;
 
         public const int DefaultLogbookCapacity = 32768;
     }

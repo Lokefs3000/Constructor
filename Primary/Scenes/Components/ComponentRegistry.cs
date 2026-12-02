@@ -52,6 +52,7 @@ namespace Primary.Scenes.Components
                 {
                     _entries.Remove(type);
                     _entryTypeLookups.Remove(SceneJsonSerializer.GetComponentKey(type)!);
+                    _entryTypeLookups.Remove($"{type.FullName!}, {type.Assembly.GetName().Name!}");
                 }
             }
 
@@ -60,6 +61,9 @@ namespace Primary.Scenes.Components
 
         internal void RegisterComponent(Type type)
         {
+            if (type.IsAbstract)
+                return;
+
             Action registerAction = _registerComponentTemplated.MakeGenericMethod(type).CreateDelegate<Action>(this);
             registerAction();
         }
@@ -79,6 +83,7 @@ namespace Primary.Scenes.Components
                 string? fullName = SceneJsonSerializer.GetComponentKey(type);
                 if (fullName != null)
                     _entryTypeLookups.Add(fullName, type);
+                _entryTypeLookups.Add($"{type.FullName}, {type.Assembly.GetName().Name}", type);
 
                 if (!_assemblies.TryGetValue(assembly, out AssemblyList list))
                 {
@@ -102,6 +107,7 @@ namespace Primary.Scenes.Components
                 string? fullName = SceneJsonSerializer.GetComponentKey(type);
                 if (fullName != null)
                     _entryTypeLookups.Add(fullName, type);
+                _entryTypeLookups.Add($"{type.FullName}, {type.Assembly.GetName().Name}", type);
 
                 if (!_assemblies.TryGetValue(assembly, out AssemblyList list))
                 {

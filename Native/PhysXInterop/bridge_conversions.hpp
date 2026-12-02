@@ -234,3 +234,8 @@ inline CPxFilterData getFilterDataAliased(physx::PxFilterData val)
 {
 	return reinterpret_cast<CPxFilterData&>(val);
 }
+
+inline CPxNodeIndex getNodeIndexAliased(physx::PxNodeIndex nodeIndex)
+{
+	return reinterpret_cast<CPxNodeIndex&>(nodeIndex);
+}

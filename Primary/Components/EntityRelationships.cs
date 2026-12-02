@@ -5,7 +5,7 @@ namespace Primary.Components
 {
     [Component, DontSerializeComponent]
     [InspectorHidden]
-    internal record struct EntityRelationships : IComponent
+    public record struct EntityRelationships : IComponent
     {
         internal Entity Parent;
         internal readonly List<Entity> Children;

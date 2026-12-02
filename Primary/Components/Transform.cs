@@ -40,6 +40,7 @@ namespace Primary.Components
         internal TransformInvalidFlags InvalidFlags { readonly get => _invalidFlags; set => _invalidFlags = value; }
     }
 
+    [Component]
     [ComponentUsage(CanBeAdded: false), DontSerializeComponent]
     [InspectorHidden]
     public record struct LocalTransform : IComponent
@@ -54,18 +55,25 @@ namespace Primary.Components
         public readonly Vector3 RightVector => new Vector3(Transformation.M11, Transformation.M12, Transformation.M13);
     }
 
+    [Component]
     [ComponentUsage(CanBeAdded: false), DontSerializeComponent]
     [InspectorHidden]
     public struct WorldTransform : IComponent
     {
         public Matrix4x4 Transformation;
-        public long UpdateIndex;
+        public long UpdateIndex = -1;
+
+        public WorldTransform()
+        {
+        }
 
         public readonly Vector3 Position => Transformation.Translation;
 
-        public readonly Vector3 ForwardVector => new Vector3(Transformation.M31, Transformation.M32, Transformation.M33);
-        public readonly Vector3 UpVector => new Vector3(Transformation.M21, Transformation.M22, Transformation.M23);
-        public readonly Vector3 RightVector => new Vector3(Transformation.M11, Transformation.M12, Transformation.M13);
+        public readonly Vector3 ForwardVector => Transformation.Z.AsVector3();
+        public readonly Vector3 UpVector => Transformation.Y.AsVector3();
+        public readonly Vector3 RightVector => Transformation.X.AsVector3();
+
+        public readonly bool HasHadAnyUpdates => UpdateIndex > -1;
     }
 
     [Flags]

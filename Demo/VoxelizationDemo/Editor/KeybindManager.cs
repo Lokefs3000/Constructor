@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using Hexa.NET.ImGui;
 using Primary.Input;
 using Primary.Input.Devices;
 using VoxelizationDemo.Editor.Input;
@@ -42,7 +43,9 @@ namespace VoxelizationDemo.Editor
 
         private void OnKeyPressed(KeyCode key)
         {
-            if (InputSystem.Pointer.IsButtonHeld(MouseButton.Right))
+            ImGuiIOPtr io = ImGui.GetIO();
+
+            if (io.WantCaptureKeyboard)
                 return;
 
             foreach (KeybindContext context in _contexts)

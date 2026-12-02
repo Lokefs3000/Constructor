@@ -7,14 +7,19 @@ namespace VoxelizationDemo.Editor.Serialization.Converters
 {
     internal sealed class BooleanTypeConverter : TypeConverter<bool>
     {
-        public override void DeserializeToProperty(ref Utf8JsonReader reader, ValueSource valueSource, object boxed)
+        public override void Deserialize(ref Utf8JsonReader reader, out bool value)
         {
-            valueSource.Set(boxed, reader.GetBoolean());
+            value = reader.GetBoolean();
         }
 
-        public override void SerializeToWriter(Utf8JsonWriter writer, ValueSource valueSource, object boxed)
+        public override void Deserialize(JsonElement element, out bool value)
         {
-            writer.WriteBooleanValue(valueSource.Get<bool>(boxed));
+            value = element.GetBoolean();
+        }
+
+        public override void SerializeToWriter(Utf8JsonWriter writer, in bool value)
+        {
+            writer.WriteBooleanValue(value);
         }
     }
 }

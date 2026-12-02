@@ -92,7 +92,7 @@ namespace Primary.SourceGenerator
                 }
             } while ((currentStructSymbol = currentStructSymbol.BaseType) != null);
 
-            return new ComponentToGenerate(structName, structSymbol.ContainingNamespace.ToString(), structSymbol.Name, fields.Count > 0 ? fields.ToArray() : Array.Empty<ComponentField>());
+            return new ComponentToGenerate(structName, structSymbol.ContainingNamespace.ToString(), structSymbol.Name, !structSymbol.IsAbstract, fields.Count > 0 ? fields.ToArray() : Array.Empty<ComponentField>());
         }
 
         private static void Execute(ComponentToGenerate? componentToGenerate, SourceProductionContext context)
@@ -181,14 +181,17 @@ namespace Primary.SourceGenerator
                 sb.Append(value.Name);
                 sb.Append(@" comp = ref entity.AddComponent<");
                 sb.Append(value.Name);
-                sb.Append(@">();
-            if (!Unsafe.IsNullRef(in comp) && !typeof(");
-                sb.Append(value.Name);
-                sb.Append(@").IsClass)
+                sb.AppendLine(@">();");
+                if (value.IsConstructable)
+                {
+                    sb.Append(@"            if (!Unsafe.IsNullRef(in comp) && !typeof(");
+                    sb.Append(value.Name);
+                    sb.Append(@").IsClass)
                 comp = new ");
-                sb.Append(value.Name);
-                sb.Append(@"();
-        }
+                    sb.Append(value.Name);
+                    sb.AppendLine(@"();");
+                }
+                sb.AppendLine(@"        }
     }
 }");
 
@@ -285,13 +288,15 @@ namespace ";
         public readonly string Name;
         public readonly string Namespace;
         public readonly string FriendlyName;
+        public readonly bool IsConstructable;
         public readonly ImmutableArray<ComponentField> Fields;
 
-        public ComponentToGenerate(string name, string @namespace, string friendlyName, ComponentField[] fields)
+        public ComponentToGenerate(string name, string @namespace, string friendlyName, bool isConstructable, ComponentField[] fields)
         {
             Name = name;
             Namespace = @namespace;
             FriendlyName = friendlyName;
+            IsConstructable = IsConstructable;
             Fields = fields.ToImmutableArray();
         }
     }
