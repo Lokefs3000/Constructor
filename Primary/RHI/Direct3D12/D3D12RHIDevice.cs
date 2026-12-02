@@ -64,6 +64,9 @@ namespace Primary.RHI.Direct3D12
         private ulong _renderFrameIndex;
         private ulong _frameIndex;
 
+        private bool _areResourceHeapsRestrictive;
+        private bool _hasSupportFor16BitOps;
+
         internal D3D12RHIDevice(RHIDeviceDescription description, ILogger? logger)
         {
             s_instance.Target = this;
@@ -146,7 +149,7 @@ namespace Primary.RHI.Direct3D12
             {
                 ComPtr<ID3D12Device14> deviceComPtr = default;
 
-                HResult hr = D3D12.CreateDevice(_adapter, D3DFeatureLevel.Level122, out deviceComPtr);
+                HResult hr = D3D12.CreateDevice(_adapter, D3DFeatureLevel.Level121, out deviceComPtr);
                 if (hr.IsFailure)
                 {
                     throw new D3D12RHIException($"Failed to create D3D12 device", hr.Value);
@@ -192,13 +195,18 @@ namespace Primary.RHI.Direct3D12
                 {
                     if (x.ResourceBindingTier < ResourceBindingTier.Tier3)
                         throw new D3D12RHIException("Needs atleast resource binding tier 3!");
-                    if (x.ResourceHeapTier < ResourceHeapTier.Tier2)
-                        throw new D3D12RHIException("Needs atleast resource heap tier 3!");
+                    //if (x.ResourceHeapTier < ResourceHeapTier.Tier2)
+                    //    throw new D3D12RHIException("Needs atleast resource heap tier 2!");
 
                     resourceBindingTier = x.ResourceBindingTier;
                     resourceHeapTier = x.ResourceHeapTier;
                     shaderMinPrecisionSupport = x.MinPrecisionSupport;
                     conservativeRasterizationTier = x.ConservativeRasterizationTier;
+                });
+
+                AssertFeatureSupport<FeatureDataD3D12Options4>(Feature.D3D12Options4, (x) =>
+                {
+                    _hasSupportFor16BitOps = x.Native16BitShaderOpsSupported;
                 });
 
                 AssertFeatureSupport<FeatureDataTightAlignment>(Feature.D3D12TightAlignment, (x) =>
@@ -220,6 +228,8 @@ namespace Primary.RHI.Direct3D12
                 //     rootSignatureVersion = x.HighestVersion;
                 // });
 
+                _areResourceHeapsRestrictive = resourceHeapTier < ResourceHeapTier.Tier2;
+
                 EngLog.RHI.Information(@"Relevant d3d12 feature caps:
     Shader model: {a}
     Resource binding tier: {b}
@@ -227,7 +237,8 @@ namespace Primary.RHI.Direct3D12
     Tight alignment tier: {d} (enabled: {i})
     Root signature version: {e}
     Shader minimum precision support: {f}
-    Conservative raster tier: {g}", shaderModel, resourceBindingTier, resourceHeapTier, tightAlignmentTier, _setup.UseTightAlignment, rootSignatureVersion, shaderMinPrecisionSupport, conservativeRasterizationTier);
+    Conservative raster tier: {g}
+    16-Bit ops support: {h}", shaderModel, resourceBindingTier, resourceHeapTier, tightAlignmentTier, _setup.UseTightAlignment, rootSignatureVersion, shaderMinPrecisionSupport, conservativeRasterizationTier, _hasSupportFor16BitOps);
 
                 void AssertFeatureSupport<T>(Feature feature, Action<T> callback) where T : unmanaged
                 {
@@ -867,6 +878,9 @@ namespace Primary.RHI.Direct3D12
 
         internal UploadManager UploadManager => _uploadManager;
         internal ResourceTracker ResourceTracker => _resourceTracker;
+
+        public bool AreResourceHeapsRestrictive => _areResourceHeapsRestrictive;
+        public bool HasSupportFor16BitOps => _hasSupportFor16BitOps;
 
         public override RHIDeviceAPI DeviceAPI => RHIDeviceAPI.Direct3D12;
 

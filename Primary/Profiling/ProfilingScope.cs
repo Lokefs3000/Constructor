@@ -3,21 +3,35 @@ using System.Runtime.CompilerServices;
 
 namespace Primary.Profiling
 {
-    public struct ProfilingScope : IDisposable
+    public readonly record struct ProfilingScope : IDisposable
     {
-        private int _hash;
+        private readonly int? _hash;
+        private readonly ProfilerMarker? _marker;
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public ProfilingScope(string name)
+        public ProfilingScope(ProfilerMarker marker) : this(marker.Name, marker)
         {
-            _hash = name.GetDjb2HashCode();
-            ProfilingManager.BeginProfiling(name, _hash);
         }
 
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public ProfilingScope(string name, ProfilerMarker? marker = null)
+        {
+            _hash = name.GetDjb2HashCode();
+            _marker = marker;
+
+            long startTime = ProfilingManager.BeginProfiling(name, _hash.GetValueOrDefault());
+            marker?.StartWithTime(startTime);
+        }
+
         public void Dispose()
         {
-            ProfilingManager.EndProfiling(_hash);
+            if (_hash.HasValue)
+            {
+                long endTime = ProfilingManager.EndProfiling(_hash.GetValueOrDefault());
+                _marker?.StopWithTime(endTime);
+            }
+            else
+            {
+                _marker?.Stop();
+            }
         }
     }
 }

@@ -83,10 +83,10 @@ namespace Primary.Profiling
                 _scopes.Push(new ThreadProfilingScope(name, stacktrace, new ProfilingId(_threadId, GetScopeId(), hash), null, timestamp, startAllocated));
         }
 
-        public void EndProfiling(int hash)
+        public void EndProfiling(int hash, long timestamp)
         {
             ThreadProfilingScope scope = _scopes.Pop();
-            _timestamps.Add(new ProfilingTimestamp(scope.Name, scope.Stacktrace, scope.Id, _scopes.Count, scope.StartTimestamp, _profiler.TimestampFromStart, (int)(scope.StartAllocated != -1 ? GC.GetAllocatedBytesForCurrentThread() - scope.StartAllocated : 0)));
+            _timestamps.Add(new ProfilingTimestamp(scope.Name, scope.Stacktrace, scope.Id, _scopes.Count, scope.StartTimestamp, timestamp, (int)(scope.StartAllocated != -1 ? GC.GetAllocatedBytesForCurrentThread() - scope.StartAllocated : 0)));
         }
 
         private void CaptureActive()

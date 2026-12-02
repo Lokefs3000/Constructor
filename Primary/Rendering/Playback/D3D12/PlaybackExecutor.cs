@@ -58,6 +58,8 @@ namespace Primary.Rendering.Playback.D3D12
 
         private bool _hasPixAvailable;
 
+        private readonly ProfilerMarker _gfxPlaybackMarker;
+
         private bool _disposedValue;
 
         internal PlaybackExecutor(PlaybackDevice device)
@@ -88,6 +90,8 @@ namespace Primary.Rendering.Playback.D3D12
             _activeFences = RenderPassType.None;
 
             _hasPixAvailable = File.Exists("WinPixEventRuntime.dll") || File.Exists("runtimes/win-x64/native/WinPixEventRuntime.dll");
+
+            _gfxPlaybackMarker = ProfilingManager.CreateMarker("GfxPlayback");
 
             void CreateFence(ref Ptr<ID3D12Fence1> ptr)
             {
@@ -167,6 +171,8 @@ namespace Primary.Rendering.Playback.D3D12
                     _directDescriptorAllocator.Dispose();
                     _uploadManager.Dispose();
                     _resourceManager.Dispose();
+
+                    _gfxPlaybackMarker.Destroy();
                 }
 
                 _disposedValue = true;
@@ -190,7 +196,7 @@ namespace Primary.Rendering.Playback.D3D12
         void IJob.Execute()
         {
             JobHandle monolithic;
-            using (new ProfilingScope("ExecutePlayback"))
+            using (new ProfilingScope("ExecutePlayback", _gfxPlaybackMarker))
             {
                 if (_renderPlan == null)
                 {

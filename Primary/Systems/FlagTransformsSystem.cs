@@ -3,6 +3,7 @@ using Primary.Common;
 using Primary.Components;
 using Primary.Profiling;
 using Primary.Scenes;
+using Primary.Scenes.Behaviours;
 using Primary.Scenes.Components;
 using Schedulers;
 using System;
@@ -38,26 +39,47 @@ namespace Primary.Systems
         {
             using (new ProfilingScope("Flag transforms"))
             {
-                world.InlineEntityQuery<FlagTransformsSystem, Transform>(s_query, ref this);
-            }
-        }
+                TransformUpdateSystem transformUpdate = SceneEntityManager.Instance.BehaviourManager.Updates.TransformUpdate;
 
-        public void Update(Entity entity, ref Transform transform)
-        {
-            if (Flags.HasFlag(transform.InvalidFlags, TransformInvalidFlags.Invalid))
-            {
-                SceneEntity sceneEntity = entity;
-                while ((sceneEntity = sceneEntity.Parent) != SceneEntity.Null)
+                Query query = world.Query(in s_query);
+                foreach (ref Chunk chunk in query)
                 {
-                    ref Transform subTransform = ref sceneEntity.GetComponent<Transform>();
-                    if (!Unsafe.IsNullRef(in subTransform))
-                    {
-                        if (Flags.HasFlag(subTransform.InvalidFlags, TransformInvalidFlags.Invalid))
-                            break;
+                    ref Entity firstEntity = ref chunk.Entity(0);
+                    ref Transform firstTransform = ref chunk.GetFirst<Transform>();
 
-                        subTransform.InvalidFlags |= TransformInvalidFlags.Invalid;
+                    bool hasTransformUpdated = false;
+
+                    foreach (int entityIndex in chunk)
+                    {
+                        ref Entity entity = ref Unsafe.Add(ref firstEntity, entityIndex);
+                        ref Transform transform = ref Unsafe.Add(ref firstTransform, entityIndex);
+
+                        if (Flags.HasFlag(transform.InvalidFlags, TransformInvalidFlags.Invalid))
+                        {
+                            SceneEntity sceneEntity = entity;
+                            while ((sceneEntity = sceneEntity.Parent) != SceneEntity.Null)
+                            {
+                                ref Transform subTransform = ref sceneEntity.GetComponent<Transform>();
+                                if (!Unsafe.IsNullRef(in subTransform))
+                                {
+                                    if (Flags.HasFlag(subTransform.InvalidFlags, TransformInvalidFlags.Invalid))
+                                        break;
+
+                                    subTransform.InvalidFlags |= TransformInvalidFlags.Invalid;
+                                }
+                            }
+
+                            hasTransformUpdated = true;
+                        }
+                    }
+
+                    if (hasTransformUpdated)
+                    {
+                        transformUpdate.
                     }
                 }
+
+                world.InlineEntityQuery<FlagTransformsSystem, Transform>(s_query, ref this);
             }
         }
 

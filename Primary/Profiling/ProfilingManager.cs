@@ -1,9 +1,12 @@
 ﻿using Collections.Pooled;
 using CommunityToolkit.Diagnostics;
+using Primary.Collections.ReadOnly;
 using Primary.Common;
+using Primary.Scripting;
 using Primary.Timing;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -13,10 +16,12 @@ namespace Primary.Profiling
     {
         private static readonly WeakReference s_instance = new WeakReference(null);
 
-        private GCProfiler _gcProfiler;
+        private readonly GCProfiler _gcProfiler;
 
-        private ConcurrentDictionary<int, ThreadSubProfiler> _subProfilers;
-        private Dictionary<int, ThreadProfilingTimestamps> _timestamps;
+        private readonly ConcurrentDictionary<int, ThreadSubProfiler> _subProfilers;
+        private readonly Dictionary<int, ThreadProfilingTimestamps> _timestamps;
+
+        private readonly List<ProfilerMarker> _markers;
 
         private long _startTimestamp;
         private long _lastStartTimestamp;
@@ -35,11 +40,16 @@ namespace Primary.Profiling
             _subProfilers = new ConcurrentDictionary<int, ThreadSubProfiler>();
             _timestamps = new Dictionary<int, ThreadProfilingTimestamps>();
 
+            _markers = new List<ProfilerMarker>();
+
             _startTimestamp = -1;
             _lastStartTimestamp = -1;
 
             _options = ProfilingOptions.None;
             _historySize = 300;
+
+            ScriptingManager scripting = Engine.GlobalSingleton.ScriptingManager;
+            scripting.AssemblyUnloading += OnAssemblyUnloading;
         }
 
         protected virtual void Dispose(bool disposing)
@@ -67,7 +77,18 @@ namespace Primary.Profiling
             GC.SuppressFinalize(this);
         }
 
-        public static void BeginProfiling(string name, int hash)
+        private void OnAssemblyUnloading(Assembly assembly)
+        {
+            for (int i = 0; i < _markers.Count; ++i)
+            {
+                if (_markers[i].SourceAssembly == assembly)
+                {
+                    _markers[i--].Destroy();
+                }
+            }
+        }
+
+        public static long BeginProfiling(string name, int hash)
         {
             ProfilingManager @this = Instance;
             long timestamp = @this.TimestampFromStart;
@@ -80,17 +101,32 @@ namespace Primary.Profiling
             }
 
             subProfiler.BeginProfiling(ref name, hash, timestamp);
+            return timestamp;
         }
 
-        public static void EndProfiling(int hash)
+        public static long EndProfiling(int hash)
         {
             ProfilingManager @this = Instance;
+            long timestamp = @this.TimestampFromStart;
 
             int threadId = Thread.CurrentThread.ManagedThreadId;
             if (@this._subProfilers.TryGetValue(threadId, out ThreadSubProfiler? subProfiler))
             {
-                subProfiler.EndProfiling(hash);
+                subProfiler.EndProfiling(hash, timestamp);
             }
+
+            return -1;
+        }
+
+        /// <summary>Not thread-safe</summary>
+        public static ProfilerMarker CreateMarker(string name)
+        {
+            ProfilingManager @this = Instance;
+            
+            ProfilerMarker marker = new ProfilerMarker(Assembly.GetCallingAssembly(), name);
+            @this._markers.Add(marker);
+
+            return marker;
         }
 
         public void StartProfilingForFrame()
@@ -127,11 +163,18 @@ namespace Primary.Profiling
             _gcProfiler.PrepareForNewFrame();
         }
 
+        internal void DestroyMarker(ProfilerMarker marker)
+        {
+            _markers.Remove(marker);
+        }
+
         internal long TimestampFromStart => Stopwatch.GetTimestamp() - _startTimestamp;
 
         public GCProfiler GCProfiler => _gcProfiler;
 
-        public Dictionary<int, ThreadProfilingTimestamps> Timestamps => _timestamps;
+        public RODictionary<int, ThreadProfilingTimestamps> Timestamps => _timestamps;
+        public ROList<ProfilerMarker> Markers => _markers;
+
         public long StartTimestamp => _lastStartTimestamp;
 
         public int HistorySize

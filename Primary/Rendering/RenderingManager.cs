@@ -62,6 +62,8 @@ namespace Primary.Rendering
 
         private JobHandle _currentPlaybackJob;
 
+        private readonly ProfilerMarker _renderMarker;
+
         private bool _disposedValue;
 
         public RenderingManager()
@@ -102,6 +104,8 @@ namespace Primary.Rendering
 
             _currentPlaybackJob = JobHandle.Completed;
 
+            _renderMarker = ProfilingManager.CreateMarker("Render");
+
             _services.AddService(_batchingManager);
             _services.AddService(_materialPassCollection);
 
@@ -139,6 +143,8 @@ namespace Primary.Rendering
                     _playbackDevice.Dispose();
                     _defaultSampler.Dispose();
                     _graphicsDevice.Dispose();
+
+                    _renderMarker.Destroy();
                 }
 
                 _disposedValue = true;
@@ -171,7 +177,7 @@ namespace Primary.Rendering
 
         public void Render()
         {
-            using (new ProfilingScope("Render"))
+            using (new ProfilingScope("Render", _renderMarker))
             {
                 JobHandle prepareJob;
                 using (new ProfilingScope("Prepare"))

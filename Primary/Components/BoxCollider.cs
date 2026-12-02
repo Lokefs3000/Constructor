@@ -28,9 +28,11 @@ namespace Primary.Components
         public BoxCollider()
         {
             _currentOwner = null;
+            _isOnStaticGrid = false;
+
             _shape = null;
 
-            _halfExtents = Vector3.Create(0.5f);
+            _halfExtents = new Vector3(0.5f);
 
             _worldTransform = CRef<WorldTransform>.Null;
         }

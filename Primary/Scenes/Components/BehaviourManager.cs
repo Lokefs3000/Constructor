@@ -10,11 +10,13 @@ using Primary.Collections;
 using Primary.Common;
 using Primary.Components;
 using Primary.Components.Behaviour;
+using Primary.Scenes.Behaviours;
 
 namespace Primary.Scenes.Components
 {
     internal sealed class BehaviourManager
     {
+        private readonly BehaviourUpdates _behaviourUpdates;
         private readonly ArrayPool<EntityBehaviour> _behaviourArrayPool;
 
         private readonly Dictionary<Type, BehaviourFeatures> _featureDict;
@@ -22,6 +24,7 @@ namespace Primary.Scenes.Components
 
         internal BehaviourManager()
         {
+            _behaviourUpdates = new BehaviourUpdates();
             _behaviourArrayPool = ArrayPool<EntityBehaviour>.Create();
 
             _featureDict = new Dictionary<Type, BehaviourFeatures>();
@@ -31,11 +34,14 @@ namespace Primary.Scenes.Components
         internal void UnregisterBehavioursFrom(Assembly assembly)
         {
             using RentedList<Type> typesToRemove = new RentedList<Type>();
-            foreach (var (type, _) in _featureDict)
+            foreach (var (type, features) in _featureDict)
             {
                 if (type.Assembly == assembly)
                 {
                     typesToRemove.Add(type);
+
+                    if (features.HasFlags(BehaviourFeatures.TransformUpdate))
+                        _behaviourUpdates.TransformUpdate.RemoveComponentType(Arch.Core.Component.GetComponentType(type));
                 }
             }
 
@@ -89,6 +95,7 @@ namespace Primary.Scenes.Components
                     else if (!features.HasFlags(BehaviourFeatures.TransformUpdate) && interfaceType == typeof(ITransformUpdateListener))
                     {
                         features = BehaviourFeatures.TransformUpdate;
+                        _behaviourUpdates.TransformUpdate.AddComponentType(Arch.Core.Component.GetComponentType(interfaceType));
                     }
                 }
             }
@@ -161,5 +168,7 @@ namespace Primary.Scenes.Components
                 _behaviours.Remove(entity);
             }
         }
+
+        internal BehaviourUpdates Updates => _behaviourUpdates;
     }
 }
